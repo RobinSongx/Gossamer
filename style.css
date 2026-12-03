@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MOCHI-PUFF GPU FUR SIMULATION — GLASSMORPHIC UI & GOOGLE SANS TYPOGRAPHY
+   GOSSAMER — 3D SOFT-MATTER GPU LAB · GLASSMORPHIC UI & GOOGLE SANS
    ========================================================================== */
 
 /* 1. Google Sans Native Font Faces & System Fallbacks */
@@ -57,6 +57,7 @@
   --text-muted: rgba(240, 244, 255, 0.46);
   --accent: #ff8fb1;
   --accent-light: #ffd1df;
+  --accent-soft: rgba(255, 143, 177, 0.24);
   --accent-glow: rgba(255, 143, 177, 0.45);
   --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #ffe2eb 48%, #ffb4cc 100%);
   
@@ -161,8 +162,8 @@ html, body {
 }
 
 .scene-pill.active .scene-pill-dot {
-  background: #ff4d84;
-  box-shadow: 0 0 8px rgba(255, 77, 132, 0.85);
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .scene-nav-divider {
@@ -196,52 +197,189 @@ html, body {
 }
 
 /* ==========================================================================
-   3. TOP-LEFT SIMULATION SWITCHER PILL
+   3. LEFT VERTICAL SIMULATION DOCK (GOSSAMER LAB)
    ========================================================================== */
+body[data-sim="cloth"] {
+  --accent: #93c5fd;
+  --accent-light: #e0f2fe;
+  --accent-soft: rgba(147, 197, 253, 0.24);
+  --accent-glow: rgba(147, 197, 253, 0.45);
+  --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #e0f2fe 48%, #93c5fd 100%);
+}
+
+body[data-sim="fluid"] {
+  --accent: #67e8f9;
+  --accent-light: #cffafe;
+  --accent-soft: rgba(103, 232, 249, 0.24);
+  --accent-glow: rgba(103, 232, 249, 0.45);
+  --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #cffafe 48%, #a5b4fc 100%);
+}
+
+body[data-sim="grass"] {
+  --accent: #4ade80;
+  --accent-light: #bbf7d0;
+  --accent-soft: rgba(74, 222, 128, 0.24);
+  --accent-glow: rgba(74, 222, 128, 0.45);
+  --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #dcfce7 48%, #86efac 100%);
+}
+
 #page-nav {
   position: fixed;
   top: 18px;
   left: 18px;
+  width: 118px;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 5px;
-  background: var(--bg-glass-pill);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  background: var(--bg-glass-card);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
   border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  padding: 5px 6px;
-  z-index: 25;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), var(--glass-inner-bevel);
+  border-radius: 20px;
+  padding: 11px 8px 9px;
+  z-index: 32;
+  box-shadow: var(--glass-shadow), var(--glass-inner-bevel);
+  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand-pill {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  padding: 2px 6px 4px;
+  background: linear-gradient(135deg, #ffffff 0%, var(--accent-light) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  white-space: nowrap;
+}
+
+#page-nav .scene-nav-divider {
+  width: 100%;
+  height: 1px;
+  margin: 2px 0 4px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.2) 50%, transparent 100%);
 }
 
 .nav-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
   text-decoration: none;
+  background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 6px 13px;
-  border-radius: 999px;
+  padding: 8px 11px;
+  border-radius: 12px;
   border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  text-align: left;
   transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
 }
 
 .nav-pill:hover {
   color: #ffffff;
   background: var(--bg-glass-element-hover);
   border-color: rgba(255, 255, 255, 0.14);
+  transform: translateX(1px);
 }
 
 .nav-pill.active {
   color: #0b1116;
-  background: var(--accent);
-  border-color: rgba(255, 255, 255, 0.4);
+  background: var(--accent-active-pill);
+  border-color: rgba(255, 255, 255, 0.68);
   font-weight: 600;
-  box-shadow: 0 3px 14px var(--accent-glow);
+  box-shadow: 0 4px 16px var(--accent-glow), inset 0 1px 1px rgba(255, 255, 255, 0.85);
 }
 
-#page-nav a[href*="grass.html"] {
-  display: none !important;
+.nav-pill.active .nav-pill-dot {
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Standalone Bottom-Left GPU Physics Mode Pill (aligned with left dock & bottom HUD) */
+#gpu-mode-pill,
+.gpu-mode-pill {
+  position: fixed;
+  bottom: 18px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-glass-pill);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 8px 14px;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.8px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  outline: none;
+  z-index: 30;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), var(--glass-inner-bevel);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gpu-mode-pill .scene-pill-dot {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+.gpu-mode-pill:hover {
+  color: #ffffff;
+  background: var(--bg-glass-element-hover);
+  border-color: rgba(255, 255, 255, 0.26);
+  transform: translateY(-1px);
+}
+
+.gpu-mode-pill.active {
+  color: #0c101a;
+  font-weight: 600;
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 50%, #7dd3fc 100%);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4), inset 0 1px 1.5px rgba(255, 255, 255, 0.9);
+}
+
+.gpu-mode-pill.active .scene-pill-dot {
+  background: #0284c7;
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.85);
+}
+
+/* Keep top scene bar cleanly centered in the open viewport between left rail & right panel */
+@media (max-width: 1180px) and (min-width: 769px) {
+  #scene-nav, .scene-nav-bar {
+    left: calc(50% - 86px);
+    transform: translateX(-50%);
+  }
+
+  .scene-pill {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+}
+
+.ui-module-host > .ui-section:first-child {
+  border-top: none;
+  padding-top: 2px;
+  margin-top: 2px;
 }
 
 /* ==========================================================================
@@ -430,7 +568,7 @@ html, body {
 }
 
 .preset-btn:hover {
-  background: rgba(255, 143, 177, 0.2);
+  background: var(--accent-soft);
   border-color: var(--accent);
   transform: translateY(-1px);
 }
@@ -480,7 +618,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ffffff 0%, #ffb6cd 100%);
+  background: linear-gradient(135deg, #ffffff 0%, var(--accent-light) 100%);
   border: 2px solid #ffffff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 10px var(--accent-glow);
   cursor: pointer;
@@ -821,10 +959,49 @@ body.grass-theme {
 }
 
 .engine-mode-btn.active {
-  background: rgba(255, 143, 177, 0.24);
+  background: var(--accent-soft);
   border-color: var(--accent);
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(255, 143, 177, 0.32);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+/* Compact 3-way segmented tool strip (Cloth Grab/Wind/Tear, Grass Grow/Mow/Comb) */
+.mode-row {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.mode-btn {
+  flex: 1;
+  background: var(--bg-glass-element);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 6px 4px;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+  text-align: center;
+  transition: all 0.15s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mode-btn:hover {
+  background: var(--bg-glass-element-hover);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.mode-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 0 10px var(--accent-glow);
 }
 
 /* Screen Recording Mode Optimizations */
@@ -861,6 +1038,7 @@ body.record-mode #page-nav {
   /* Hide desktop floating top and bottom bars on mobile so 3D viewport is unobstructed */
   #page-nav,
   #scene-nav,
+  #gpu-mode-pill,
   #hud-hint {
     display: none !important;
   }

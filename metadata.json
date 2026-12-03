@@ -1,6 +1,6 @@
 {
-  "name": "Remix 3D GPU Fur Simulation",
-  "description": "Interactive 3D fur physics and hair shading simulation for a stylized creature across studio, nature, and live AR camera environments.",
+  "name": "Gossamer — 3D Soft-Matter GPU Simulation Lab",
+  "description": "Interactive 3D WebGL2 GPGPU laboratory for Fur, Cloth, Fluid, and Grass physics and physical shading across studio, cloud sky, cozy desk, and live AR camera environments.",
   "requestFramePermissions": [
     "camera"
   ],

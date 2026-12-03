@@ -1,0 +1,62 @@
+export const CLOTH_PRESETS = [
+  {
+    name: 'Gossamer Organza',
+    swatchA: '#e0f2fe',
+    swatchB: '#c084fc',
+    warpColor: '#e0f2fe',
+    weftColor: '#f5d0fe',
+    sheer: 0.72,
+    sheen: 0.45,
+    iridescence: 0.85,
+    roughness: 0.22,
+    weaveScale: 92,
+    stiffness: 0.88,
+    bendStiffness: 0.22,
+    gravity: 2.2
+  },
+  {
+    name: 'Liquid Silk',
+    swatchA: '#fef08a',
+    swatchB: '#fb7185',
+    warpColor: '#fde68a',
+    weftColor: '#f472b6',
+    sheer: 0.16,
+    sheen: 0.35,
+    iridescence: 0.42,
+    roughness: 0.16,
+    weaveScale: 120,
+    stiffness: 0.94,
+    bendStiffness: 0.18,
+    gravity: 3.1
+  },
+  {
+    name: 'Midnight Velvet',
+    swatchA: '#38bdf8',
+    swatchB: '#1e1b4b',
+    warpColor: '#1e1b4b',
+    weftColor: '#4338ca',
+    sheer: 0.0,
+    sheen: 1.0,
+    iridescence: 0.12,
+    roughness: 0.68,
+    weaveScale: 78,
+    stiffness: 0.96,
+    bendStiffness: 0.52,
+    gravity: 4.4
+  },
+  {
+    name: 'Cashmere Knit',
+    swatchA: '#fed7aa',
+    swatchB: '#9a3412',
+    warpColor: '#f5d0a9',
+    weftColor: '#b45309',
+    sheer: 0.05,
+    sheen: 0.78,
+    iridescence: 0.0,
+    roughness: 0.82,
+    weaveScale: 44,
+    stiffness: 0.84,
+    bendStiffness: 0.72,
+    gravity: 4.2
+  }
+];

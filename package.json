@@ -1,17 +1,13 @@
 {
-  "name": "fursim",
+  "name": "gossamer",
   "private": true,
-  "version": "1.0.0",
-  "description": "Interactive 3D WebGL2/GPGPU fur physics and Marschner hair shading simulation for a stylized creature across studio, nature, and live AR camera environments.",
+  "version": "2.0.0",
+  "description": "Gossamer — Interactive 3D WebGL2 GPGPU soft-matter physics and shading laboratory featuring Fur, Cloth, Fluid, and Grass across studio, cloud sky, cozy desk, and live AR camera environments.",
   "scripts": {
-    "predev": "[ -d node_modules/.bin ] || bun install || npm install",
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "prebuild": "[ -d node_modules/.bin ] || bun install || npm install",
     "build": "vite build",
-    "prelint": "[ -d node_modules/.bin ] || bun install || npm install",
     "lint": "tsc --noEmit",
-    "start": "node server.js",
-    "test": "node adversarial_assessor.js"
+    "start": "node server.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

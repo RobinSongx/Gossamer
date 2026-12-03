@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js';
+import { createSolverDescriptor } from '../../core/gpgpuSolver.js';
 
 const SIM_SIZE = 128; // 128x128 = 16,384 parallel GPU spring-verlet hair patches
 
@@ -250,13 +251,22 @@ export function createGPUFurPhysics(renderer) {
     return gpuCompute.getCurrentRenderTarget(posVariable).texture;
   }
 
+  const descriptor = createSolverDescriptor(isGPGPUActive ? 'webgl2-fbo' : 'cpu-lite', SIM_SIZE);
+
   return {
+    descriptor,
     step,
     get isGPGPUActive() {
       return isGPGPUActive;
     },
     get fallbackTexture() {
       return fallbackTexture;
+    },
+    dispose() {
+      fallbackTexture.dispose();
+      if (gpuCompute) {
+        gpuCompute.dispose();
+      }
     }
   };
 }

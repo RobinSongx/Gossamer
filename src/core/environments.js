@@ -576,6 +576,7 @@ const HIGHRISE_FLOOR_FRAGMENT_SHADER = /* glsl */ `
   uniform float uKeyLightIntensity;
   uniform vec3 uKeyLightColor;
   uniform float uFurLength;
+  uniform float uShadowStrength;
   uniform float uTime;
   varying vec3 vWorldPos;
   varying vec2 vLocalXZ;
@@ -742,7 +743,7 @@ const HIGHRISE_FLOOR_FRAGMENT_SHADER = /* glsl */ `
     float keyLightFactor = clamp(uKeyLightIntensity * 0.28, 0.10, 0.44);
     float keyCastShadow = traceMochiCastShadow(P_desk, keyRayDir, 0.16) * keyLightFactor;
 
-    float totalMochiShadow = clamp(max(mochiContactAO, keyCastShadow), 0.0, 0.46);
+    float totalMochiShadow = clamp(max(mochiContactAO, keyCastShadow), 0.0, 0.46) * uShadowStrength;
 
     // 3. Warm Flickering Candlelight Pools & Cut-Glass Votive Caustic Shimmer
     float flk1 = 0.95 + 0.05 * sin(uTime * 6.4 + 0.8);
@@ -1386,7 +1387,8 @@ const AR_POINTS_FRAGMENT_SHADER = /* glsl */ `
 // ENVIRONMENT MANAGER FACTORY
 // ============================================================================
 
-export function createEnvironmentManager({ scene, renderer, container, keyLight, rimLight, hemiLight, furSystem, camera }) {
+export function createEnvironmentManager({ scene, renderer, container, keyLight, rimLight, hemiLight, lightingBus, camera }) {
+  const sharedLighting = lightingBus.uniforms;
   let currentEnvId = 'studio';
 
   // Optical Tilt-Shift Lens Blur Overlay (active in Cozy Desk / Highrise mode)
@@ -1553,10 +1555,11 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
     uCreatureLift: { value: 0.0 },
     uCreatureSquash: { value: new THREE.Vector2(1.0, 1.0) },
     uCreatureRot: { value: new THREE.Vector2(0.0, 0.0) },
-    uKeyLightDir: furSystem.sharedUniforms.uKeyLightDir,
-    uKeyLightIntensity: furSystem.sharedUniforms.uKeyLightIntensity,
-    uKeyLightColor: furSystem.sharedUniforms.uKeyLightColor,
-    uFurLength: furSystem.sharedUniforms.uFurLength
+    uKeyLightDir: sharedLighting.uKeyLightDir,
+    uKeyLightIntensity: sharedLighting.uKeyLightIntensity,
+    uKeyLightColor: sharedLighting.uKeyLightColor,
+    uFurLength: sharedLighting.uFurLength,
+    uShadowStrength: { value: 1.0 }
   };
 
   // 1. Loop 13: Twilight Sunset & Tilt-Shift Mountain Valley Cityscape Dome
@@ -3254,8 +3257,8 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
   const arUniforms = {
     uTime: { value: 0.0 },
     uShadowScale: { value: 1.0 },
-    uKeyLightDir: furSystem.sharedUniforms.uKeyLightDir,
-    uKeyLightIntensity: furSystem.sharedUniforms.uKeyLightIntensity
+    uKeyLightDir: sharedLighting.uKeyLightDir,
+    uKeyLightIntensity: sharedLighting.uKeyLightIntensity
   };
 
   const arReticleGeo = new THREE.PlaneGeometry(2.8, 2.8);
@@ -3557,7 +3560,7 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
       rimLight.color.set(skyColorHex);
       renderer.toneMappingExposure = estExposure;
 
-      const u = furSystem.sharedUniforms;
+      const u = sharedLighting;
       u.uAmbientIntensity.value = estAmbientIntensity;
       u.uRimLightColor.value.set(skyColorHex);
       u.uEnvSkyColor.value.set(skyColorHex);
@@ -3969,7 +3972,7 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
     hemiLight.intensity = preset.hemiIntensity;
     renderer.toneMappingExposure = preset.exposure;
 
-    const u = furSystem.sharedUniforms;
+    const u = sharedLighting;
     u.uKeyLightColor.value.set(preset.keyColor);
     u.uRimLightColor.value.set(preset.rimColor);
     if (preset.rimLightPos) {
@@ -3999,7 +4002,7 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
     hemiLight.intensity = arPreset.hemiIntensity;
     renderer.toneMappingExposure = arPreset.exposure;
 
-    const u = furSystem.sharedUniforms;
+    const u = sharedLighting;
     u.uKeyLightColor.value.set(arPreset.keyColor);
     u.uRimLightColor.value.set(arPreset.rimColor);
     if (arPreset.rimLightPos) {
@@ -4046,35 +4049,41 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
   // --------------------------------------------------------------------------
   // ZERO-GC PER-FRAME UPDATE
   // --------------------------------------------------------------------------
-  function update(elapsedTime, windStrength, creatureRoot) {
-    const shadowScale = 1.0 - creatureRoot.position.y * 0.45;
-    const cx = creatureRoot.position.x * 0.7;
+  function update(elapsedTime, windStrength, shadowProxy) {
+    const px = shadowProxy?.x ?? 0.0;
+    const py = shadowProxy?.y ?? 0.0;
+    const pz = shadowProxy?.z ?? 0.0;
+    const sx = shadowProxy?.scaleX ?? 1.0;
+    const sy = shadowProxy?.scaleY ?? 1.0;
+    const ry = shadowProxy?.rotY ?? 0.0;
+    const rz = shadowProxy?.rotZ ?? 0.0;
+    const shadowStrength = shadowProxy?.shadowStrength ?? 1.0;
+    const showStudioShadow = shadowProxy?.showStudioShadow !== false;
+
+    const shadowScale = 1.0 - py * 0.45;
+    const cx = px * 0.7;
 
     if (currentEnvId === 'studio') {
+      studioShadowMesh.visible = showStudioShadow;
       studioShadowMesh.scale.set(shadowScale, shadowScale, 1.0);
       studioShadowMesh.position.x = cx;
       studioMotes.rotation.y = elapsedTime * 0.04;
     } else if (currentEnvId === 'meadow') {
       meadowUniforms.uTime.value = elapsedTime;
       meadowUniforms.uWindStrength.value = windStrength;
-      const kd = furSystem.sharedUniforms.uKeyLightDir.value;
+      const kd = sharedLighting.uKeyLightDir.value;
       meadowUniforms.uSunDir.value.set(kd.x, 0.24, kd.z).normalize();
       meadowPollen.rotation.y = elapsedTime * 0.045;
       meadowPollen.position.y = Math.sin(elapsedTime * 0.85) * 0.10;
     } else if (currentEnvId === 'highrise') {
-      const liftY = Math.max(0.0, creatureRoot.position.y + 0.705);
+      const liftY = Math.max(0.0, py + 0.705);
       highriseUniforms.uTime.value = elapsedTime;
-      highriseUniforms.uCreatureXZ.value.set(creatureRoot.position.x, creatureRoot.position.z);
+      highriseUniforms.uCreatureXZ.value.set(px, pz);
       highriseUniforms.uCreatureLift.value = liftY;
-      highriseUniforms.uCreatureSquash.value.set(
-        creatureRoot.scale.x / 0.25,
-        creatureRoot.scale.y / 0.25
-      );
-      highriseUniforms.uCreatureRot.value.set(
-        creatureRoot.rotation.y,
-        creatureRoot.rotation.z
-      );
+      highriseUniforms.uCreatureSquash.value.set(sx / 0.25, sy / 0.25);
+      highriseUniforms.uCreatureRot.value.set(ry, rz);
       highriseUniforms.uShadowScale.value = 0.25 * Math.max(0.4, 1.0 - liftY * 1.5);
+      highriseUniforms.uShadowStrength.value = shadowStrength;
       cozyLampLight.intensity = 2.25 + Math.sin(elapsedTime * 5.8) * 0.12;
       leftCandleLight.intensity = 1.65 + Math.cos(elapsedTime * 4.9 + 1.3) * 0.09;
       deskWarmMotes.rotation.y = elapsedTime * 0.03;
@@ -4082,8 +4091,8 @@ export function createEnvironmentManager({ scene, renderer, container, keyLight,
     } else if (currentEnvId === 'ar') {
       arUniforms.uTime.value = elapsedTime;
       arUniforms.uShadowScale.value = shadowScale;
-      arReticleMesh.position.x = creatureRoot.position.x;
-      arReticleMesh.position.z = creatureRoot.position.z;
+      arReticleMesh.position.x = px;
+      arReticleMesh.position.z = pz;
       arReticleMesh.position.y = currentAnchorPlaneY;
 
       // Placement pulse animation decay

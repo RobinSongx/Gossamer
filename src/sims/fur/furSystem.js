@@ -45,12 +45,13 @@ function createHairBladeTemplateGeometry(segments = 20) {
  * - Default WebGPU / GPU Fur Mode: 64-Layer Volumetric GPU Shell Mesh + 60,000 GPU-Instanced 3D Tapered Hair Strands + GPGPU Verlet
  * - Fallback / Toggleable WebGL Mode: Lightweight analytical WebGL fur (32 shells + 26k plush strands, zero GPGPU RTT)
  */
-export function createGPUFurSystem(baseGeometry, initialParams) {
+export function createGPUFurSystem(baseGeometry, initialParams, lightingBus = null) {
   let gpuFurEnabled = initialParams.gpuFurEnabled !== undefined ? Boolean(initialParams.gpuFurEnabled) : true;
+  const bus = lightingBus ? lightingBus.uniforms : null;
 
   const sharedUniforms = {
     uPhysicsTex: { value: null },
-    uFurLength: { value: initialParams.furLength },
+    uFurLength: bus ? bus.uFurLength : { value: initialParams.furLength },
     uFurDensity: { value: initialParams.furDensity },
     uClumping: { value: initialParams.clumping },
     uCurliness: { value: initialParams.curliness ?? 0.32 },
@@ -58,18 +59,18 @@ export function createGPUFurSystem(baseGeometry, initialParams) {
     uTipColor: { value: new THREE.Color(initialParams.tipColor) },
     uRoughness: { value: initialParams.roughness },
     uSpecular: { value: initialParams.specular },
-    uKeyLightDir: { value: new THREE.Vector3(0.6, 0.8, 0.7).normalize() },
-    uKeyLightColor: { value: new THREE.Color('#fff7ed') },
-    uKeyLightIntensity: { value: initialParams.lightIntensity },
-    uRimLightDir: { value: new THREE.Vector3(-0.6, 0.4, -0.85).normalize() },
-    uRimLightColor: { value: new THREE.Color('#c4b5fd') },
-    uRimIntensity: { value: initialParams.rimIntensity },
-    uAmbientIntensity: { value: 0.62 },
-    uEnvSkyColor: { value: new THREE.Color('#f5d0fe') },
-    uEnvGroundColor: { value: new THREE.Color('#1e1b4b') },
-    uEnvTintStrength: { value: 0.0 },
-    uTime: { value: 0.0 },
-    uWindStrength: { value: initialParams.windStrength },
+    uKeyLightDir: bus ? bus.uKeyLightDir : { value: new THREE.Vector3(0.6, 0.8, 0.7).normalize() },
+    uKeyLightColor: bus ? bus.uKeyLightColor : { value: new THREE.Color('#fff7ed') },
+    uKeyLightIntensity: bus ? bus.uKeyLightIntensity : { value: initialParams.lightIntensity ?? 1.35 },
+    uRimLightDir: bus ? bus.uRimLightDir : { value: new THREE.Vector3(-0.6, 0.4, -0.85).normalize() },
+    uRimLightColor: bus ? bus.uRimLightColor : { value: new THREE.Color('#c4b5fd') },
+    uRimIntensity: bus ? bus.uRimIntensity : { value: initialParams.rimIntensity ?? 1.35 },
+    uAmbientIntensity: bus ? bus.uAmbientIntensity : { value: 0.62 },
+    uEnvSkyColor: bus ? bus.uEnvSkyColor : { value: new THREE.Color('#f5d0fe') },
+    uEnvGroundColor: bus ? bus.uEnvGroundColor : { value: new THREE.Color('#1e1b4b') },
+    uEnvTintStrength: bus ? bus.uEnvTintStrength : { value: 0.0 },
+    uTime: bus ? bus.uTime : { value: 0.0 },
+    uWindStrength: bus ? bus.uWindStrength : { value: initialParams.windStrength ?? 0.95 },
     uPointerLocalPos: { value: new THREE.Vector3(0, 0, 2) },
     uPointerActive: { value: 0.0 },
     uGpuFurMode: { value: gpuFurEnabled ? 1.0 : 0.0 },
@@ -77,6 +78,7 @@ export function createGPUFurSystem(baseGeometry, initialParams) {
     uWebGLInertia: { value: new THREE.Vector3(0, 0, 0) },
     uBoopShockwave: { value: 0.0 }
   };
+  sharedUniforms.uFurLength.value = initialParams.furLength;
 
   // ---------------------------------------------------------------------------
   // 1. Volumetric Shell Geometry (32 shells in default WebGL mode, 64 in GPU Fur mode)
