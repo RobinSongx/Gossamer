@@ -66,6 +66,7 @@ export const CLOTH_VERTEX_SHADER = /* glsl */ `
 `;
 
 export const CLOTH_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uWetnessTex;
   uniform vec3 uWarpColor;
   uniform vec3 uWeftColor;
   uniform float uSheer;
@@ -143,34 +144,44 @@ export const CLOTH_FRAGMENT_SHADER = /* glsl */ `
     float viewWarpMix = clamp(warpDominant * 0.65 + (1.0 - NdotV) * 0.35, 0.0, 1.0);
     vec3 albedo = mix(uWarpColor, uWeftColor, viewWarpMix);
 
+    // Physical Wet-Fabric Optics (water film TIR darkening, lower roughness, higher sheer)
+    float wetness = clamp(texture2D(uWetnessTex, vUv).r, 0.0, 1.0);
+    vec3 wetAlbedo = pow(max(albedo, vec3(0.001)), vec3(1.0 + 0.85 * wetness)) * (1.0 - 0.30 * wetness);
+    float wetRim = smoothstep(0.04, 0.22, wetness) * (1.0 - smoothstep(0.22, 0.52, wetness));
+    albedo = mix(albedo, wetAlbedo, wetness) * (1.0 - wetRim * 0.14);
+
+    float effRoughness = mix(uRoughness, 0.08, wetness * 0.85);
+    float effSheen = uSheen * (1.0 - 0.72 * wetness);
+    float effSheer = mix(uSheer, min(0.94, uSheer + 0.42), wetness * 0.82);
+
     // Subtle hem border trim near cloth perimeter
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
     float hemBand = 1.0 - smoothstep(0.012, 0.028, edgeDist);
     albedo = mix(albedo, mix(uWarpColor, vec3(1.0), 0.35), hemBand * 0.35);
 
-    // 2. Dual-Axis Anisotropic Silk Specular (Warp + Weft filaments)
-    float specU = fiberSpecular(Tu, V, L, uRoughness);
-    float specV = fiberSpecular(Tv, V, L, min(0.95, uRoughness * 1.18));
+    // 2. Dual-Axis Anisotropic Silk Specular (Warp + Weft filaments + wet gloss boost)
+    float specU = fiberSpecular(Tu, V, L, effRoughness);
+    float specV = fiberSpecular(Tv, V, L, min(0.95, effRoughness * 1.18));
     vec3 silkSpec = (specU * mix(vec3(1.0), uWarpColor, 0.35) + specV * mix(vec3(1.0), uWeftColor, 0.45))
-      * uKeyLightColor * uKeyLightIntensity * 0.72;
+      * uKeyLightColor * uKeyLightIntensity * (0.72 + 0.55 * wetness);
 
     // 3. Charlie Sheen Velvet Grazing Lobe
     vec3 H = normalize(L + V + vec3(1e-6));
     float NdotH = clamp(abs(dot(microN, H)), 0.0, 1.0);
     float fresnel = pow(1.0 - NdotV, 3.2);
-    float sheenD = charlieSheen(mix(0.32, 0.78, uRoughness), NdotH);
+    float sheenD = charlieSheen(mix(0.32, 0.78, effRoughness), NdotH);
     vec3 sheenTint = mix(uWeftColor, vec3(1.0), 0.48);
-    vec3 velvetSheen = sheenTint * (sheenD * 0.22 * uKeyLightIntensity + fresnel * 0.62 * uRimIntensity) * uSheen;
+    vec3 velvetSheen = sheenTint * (sheenD * 0.22 * uKeyLightIntensity + fresnel * 0.62 * uRimIntensity) * effSheen;
 
     // 4. Organza Thin-Film Iridescence
     vec3 irid = organzaIridescence(NdotV, dot(Tu, V));
-    vec3 iridGlow = irid * (0.18 + 0.82 * pow(1.0 - NdotV, 1.6)) * uIridescence * 0.55;
+    vec3 iridGlow = irid * (0.18 + 0.82 * pow(1.0 - NdotV, 1.6)) * uIridescence * (0.55 + 0.25 * wetness);
 
     // 5. Backlight Subsurface Transmission through woven threads
     float backKey = pow(clamp(dot(V, -L + microN * 0.35), 0.0, 1.0), 2.8);
     float backRim = pow(clamp(dot(V, -Lrim + microN * 0.4), 0.0, 1.0), 2.2);
     vec3 transLight = (backKey * uKeyLightColor * uKeyLightIntensity * 0.55 + backRim * uRimLightColor * uRimIntensity * 0.75)
-      * mix(albedo, vec3(1.0), 0.25) * (0.28 + 0.72 * uSheer);
+      * mix(albedo, vec3(1.0), 0.25) * (0.28 + 0.72 * effSheer);
 
     // 6. Hemisphere Environment Fill
     vec3 baseSky = mix(uWarpColor, vec3(0.9, 0.94, 1.0), 0.6);
@@ -181,13 +192,16 @@ export const CLOTH_FRAGMENT_SHADER = /* glsl */ `
 
     // Optical yarn micro-porosity: frontal sheer transparency that turns opaque & luminous at grazing folds
     float yarnCoverage = clamp(max(warpThread, weftThread) * 0.65 + 0.22 + hemBand * 0.5, 0.0, 1.0);
-    float sheerOpacity = clamp(1.0 - uSheer * (1.0 - yarnCoverage * 0.45) * pow(NdotV, 1.28), 0.14, 1.0);
+    float sheerOpacity = clamp(1.0 - effSheer * (1.0 - yarnCoverage * 0.45) * pow(NdotV, 1.28), 0.14, 1.0);
+
+    // Wet water-film specular reflection glint
+    float wetGlint = pow(NdotH, 160.0) * wetness * uKeyLightIntensity * 0.65;
 
     vec3 directDiff = albedo * mix(vec3(1.0), uKeyLightColor, 0.55) * uKeyLightIntensity * wrapDiff;
-    vec3 finalColor = directDiff + silkSpec + velvetSheen + iridGlow + transLight + albedo * hemi;
+    vec3 finalColor = directDiff + silkSpec + velvetSheen + iridGlow + transLight + albedo * hemi + uKeyLightColor * wetGlint;
 
     // Grazing rim brightening for realistic organza silhouettes
-    finalColor += mix(uWarpColor, uRimLightColor, 0.5) * fresnel * uSheer * 0.42;
+    finalColor += mix(uWarpColor, uRimLightColor, 0.5) * fresnel * effSheer * 0.42;
 
     gl_FragColor = vec4(finalColor, sheerOpacity);
   }

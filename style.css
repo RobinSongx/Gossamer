@@ -61,8 +61,8 @@
   --accent-glow: rgba(255, 143, 177, 0.45);
   --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #ffe2eb 48%, #ffb4cc 100%);
   
-  /* Typography */
-  --font-sans: 'Google Sans', 'Google Sans Text', 'Product Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* Typography (Google Sans + crisp CJK fallbacks) */
+  --font-sans: 'Google Sans', 'Google Sans Text', 'Product Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 * {
@@ -223,6 +223,14 @@ body[data-sim="grass"] {
   --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #dcfce7 48%, #86efac 100%);
 }
 
+body[data-sim="jelly"] {
+  --accent: #fbbf24;
+  --accent-light: #fef3c7;
+  --accent-soft: rgba(251, 191, 36, 0.24);
+  --accent-glow: rgba(251, 191, 36, 0.45);
+  --accent-active-pill: linear-gradient(135deg, #ffffff 0%, #fef3c7 48%, #fcd34d 100%);
+}
+
 #page-nav {
   position: fixed;
   top: 18px;
@@ -244,16 +252,24 @@ body[data-sim="grass"] {
 }
 
 .brand-pill {
-  font-size: 12.5px;
+  font-size: 12.2px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-align: center;
-  padding: 2px 6px 4px;
-  background: linear-gradient(135deg, #ffffff 0%, var(--accent-light) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--accent-light);
+  cursor: pointer;
   white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.brand-pill:hover {
+  background: var(--bg-glass-element-hover);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 #page-nav .scene-nav-divider {
@@ -310,32 +326,235 @@ body[data-sim="grass"] {
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.35);
 }
 
-/* Standalone Bottom-Left GPU Physics Mode Pill (aligned with left dock & bottom HUD) */
-#gpu-mode-pill,
-.gpu-mode-pill {
+/* Bottom-Left Utility Dock (GPU Physics + Tilt Gravity + Zen Mode) */
+#bottom-left-dock {
   position: fixed;
   bottom: 18px;
   left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 30;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#gpu-mode-pill,
+.gpu-mode-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   background: var(--bg-glass-pill);
   backdrop-filter: blur(24px) saturate(190%);
   -webkit-backdrop-filter: blur(24px) saturate(190%);
   border: 1px solid var(--glass-border);
   border-radius: 999px;
-  padding: 8px 14px;
+  padding: 7px 13px;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 11.8px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.01em;
   cursor: pointer;
   white-space: nowrap;
   outline: none;
-  z-index: 30;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), var(--glass-inner-bevel);
   transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.utility-pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-glass-pill);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 7px 11px;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  outline: none;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), var(--glass-inner-bevel);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.utility-pill:hover {
+  color: #ffffff;
+  background: var(--bg-glass-element-hover);
+  border-color: rgba(255, 255, 255, 0.26);
+  transform: translateY(-1px);
+}
+
+.utility-pill.active {
+  color: #ffffff;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 4px 16px var(--accent-glow);
+}
+
+.lang-pill {
+  min-width: 42px;
+  justify-content: center;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+#zen-exit-pill {
+  position: fixed;
+  bottom: 18px;
+  left: 18px;
+  z-index: 40;
+  display: none;
+  background: var(--bg-glass-pill);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 6px 13px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+  opacity: 0.48;
+  transition: opacity 0.2s ease;
+}
+
+#zen-exit-pill:hover {
+  opacity: 1;
+  color: #ffffff;
+}
+
+body.zen-mode #page-nav,
+body.zen-mode #scene-nav,
+body.zen-mode #ui-root,
+body.zen-mode #bottom-left-dock,
+body.zen-mode #hud-hint,
+body.zen-mode #mobile-controls-btn {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+body.zen-mode #zen-exit-pill {
+  display: inline-flex;
+}
+
+/* Works Gallery Overlay (oimo.io-inspired tactile card wall) */
+#works-gallery-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(5, 8, 16, 0.68);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+#works-gallery-modal.open {
+  display: flex;
+}
+
+.gallery-panel {
+  width: min(860px, 94vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: var(--bg-glass-card);
+  border: 1px solid var(--glass-border-light);
+  border-radius: 24px;
+  padding: 20px 22px 22px;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.6), var(--glass-inner-bevel);
+}
+
+.gallery-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.gallery-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+
+.gallery-subtitle {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 12px;
+}
+
+.gallery-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.gallery-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.gallery-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 10px 28px var(--accent-glow);
+}
+
+.gallery-card-art {
+  height: 92px;
+  width: 100%;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 10px;
+}
+
+.gallery-card-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #0b1116;
+  background: rgba(255, 255, 255, 0.88);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.gallery-card-info {
+  padding: 12px 13px 13px;
+}
+
+.gallery-card-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.gallery-card-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .gpu-mode-pill .scene-pill-dot {
@@ -842,6 +1061,9 @@ input[type="color"]::-webkit-color-swatch {
   pointer-events: none;
   z-index: 10;
   white-space: nowrap;
+  max-width: min(620px, calc(100vw - 640px));
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), var(--glass-inner-bevel);
 }
 
@@ -1038,6 +1260,7 @@ body.record-mode #page-nav {
   /* Hide desktop floating top and bottom bars on mobile so 3D viewport is unobstructed */
   #page-nav,
   #scene-nav,
+  #bottom-left-dock,
   #gpu-mode-pill,
   #hud-hint {
     display: none !important;

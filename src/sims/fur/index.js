@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createBlobCreature } from './blobCreature.js';
 import { createGPUFurPhysics } from './gpuPhysics.js';
 import { createGPUFurSystem } from './furSystem.js';
+import { getLang, formatARPlacedHint } from '../../core/i18n.js';
 
 export const FUR_PRESETS = [
   {
@@ -120,7 +121,7 @@ export function createFurSimulation({ renderer, lightingBus, initialGpuHigh }) {
           format: (v, s) =>
             s.gpuFurEnabled
               ? `${Math.round(v * 100)}% (${Math.round(v * 60)}k)`
-              : `${Math.round(v * 100)}% (Lite)`
+              : `${Math.round(v * 100)}% (${getLang() === 'zh' ? '轻量' : 'Lite'})`
         },
         {
           type: 'slider',
@@ -301,9 +302,7 @@ export function createFurSimulation({ renderer, lightingBus, initialGpuHigh }) {
           pointerNDC.set(0, 0);
           creature.placeAt(planeHit.point, planeHit.normal, true, camera.position);
           envManager.triggerPlacementPulse(planeHit.point);
-          setHint(
-            `Placed Mochi on ${planeHit.surfaceType} · Estimated Depth: ${planeHit.depth.toFixed(2)}m (${Math.round(planeHit.confidence * 100)}% conf)`
-          );
+          setHint(formatARPlacedHint(planeHit.surfaceType, planeHit.depth, planeHit.confidence));
         }
       }
     }

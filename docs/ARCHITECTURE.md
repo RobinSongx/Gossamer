@@ -39,15 +39,17 @@ flowchart TD
 
 | 路径 | 职责 |
 | :--- | :--- |
-| `src/main.js` | 单页调度器：URL 路由、懒加载注册表、统一 Pointer Raycast 路由、Auto-FPS Guard、Zero-GC 主循环 |
-| `src/core/lightingBus.js` | 统一光照/环境/时间/风场 Uniform 总线，被环境管理器写入并由全部 Shader 引用共享 |
+| `src/main.js` | 单页异步调度器：动态 `import()` 按需拆包、URL 路由、统一 Pointer Raycast 路由、Auto-FPS Guard、Zero-GC 主循环 |
+| `src/core/lightingBus.js` | 统一光照/环境/时间/风场与 3D 重力方向（`uGravityDir`）共享 Uniform 总线 |
+| `src/core/gravitySensor.js` | 跨平台 3D 重力传感器：移动端 `DeviceOrientationEvent`（含 iOS 授权）+ 桌面端方向键模拟，低通滤波防抖 |
 | `src/core/gpgpuSolver.js` | `probeFloatRTTSupport`、`createPingPongTarget`、`createFullscreenPass` 与 Solver 能力描述符 |
 | `src/core/environments.js` | Studio / Cloud Sky / Cozy Desk / AR View 四套程序化环境及前端 160×90 轻量 CV 光照与平面估计 |
-| `src/core/uiShell.js` | 声明式 Schema 驱动玻璃拟态 UI（桌面侧栏、顶部胶囊导航、移动端手势 Bottom Sheet、AR 状态卡） |
+| `src/core/uiShell.js` | 声明式 Schema 驱动玻璃拟态 UI（左侧竖栏、Works Gallery 卡片墙、顶部居中场景栏、左下工具栏与 Zen 模式、移动端 Bottom Sheet） |
 | `src/core/mathUtils.js` | 输入清洗、确定性 PRNG、以及跨模块复用的 Mochi 椭球平滑并集 SDF GLSL（`MOCHI_SDF_GLSL`） |
 | `src/sims/fur/*` | Mochi-Puff 基底生物、64 层体积壳 + 6 万发丝、Marschner BSDF 与 128×128 球面弹簧物理 |
-| `src/sims/cloth/*` | 96×96 XPBD/Verlet 解算器、零拉丝撕裂网格、经纬透光与 Charlie Sheen/双轴丝光着色 |
-| `src/sims/fluid/*` | 球面 Navier-Stokes 肥皂泡薄膜干涉 + 256×256 浅水波纹与 Evan Wallace 面积比 GPU 焦散 |
+| `src/sims/cloth/*` | 96×96 XPBD/Verlet 解算器、含水毛细扩散与湿丝绸耦合、零拉丝撕裂网格、`Push Glass Orb` 与微纤维 BRDF |
+| `src/sims/fluid/*` | 球面 Navier-Stokes 肥皂泡 & 14 颗 Plateau 簇 + 256² 浅水 GPU 焦散池 + Zero-GC 窗玻璃表面张力水珠（`Drops`） |
+| `src/sims/jelly/*` | Zero-GC 嵌入式 5×5×5 3D 体积笼 XPBD + 极分解形状匹配软体、五官蒙皮同步与半透明凝胶/焦糖布丁着色 |
 | `src/sims/grass/*` | 10 万实例化 V 折草叶、256×256 实时笔刷生长/梳理 `DataTexture` 与 512×512 无缝 Sobel 土壤 |
 
 ### 1.2 `SimulationModule` 统一生命周期契约
@@ -98,7 +100,9 @@ Shell 与 Strand 共用同一光照函数：
   4. `VELOCITY_UPDATE_PASS`：$v_{n+1} = \frac{x_{n+1} - x_n}{\Delta t} e^{-\gamma \Delta t}$。
 - **零拉丝撕裂拓扑**：`createTearSafeClothGeometry` 为每个网格单元分配 4 个独立角顶点（共 $95^2 \times 4 = 36{,}100$ 顶点）并绑定 `aCellUV`。顶点着色器校验该格 4 条边框在 `uTearMaskTex` 中的存活状态，任意一边被剪断则将该格坍缩至裁剪空间外，撕口锐利无拉丝；法线差分也基于存活边自适应退化，撕口边缘光照自然不发黑。
 
-### 3.2 微纤维织物 BRDF（`clothShaders.js`）
+### 3.2 湿丝绸耦合与微纤维织物 BRDF（`clothSolver.js`, `clothShaders.js`）
+- **毛细含水扩散场（`wetnessTarget` 96×96）**：`Wet Spray` 工具注水后沿完好经纬边做重力偏置毛细扩散（遇撕口截断）并缓慢蒸发；湿区重力放大至最高 `2.35×`、降低风阻并在接近 Mochi SDF / 玻璃 `Push Orb` 时产生表面张力贴肤吸附。
+- **湿纤维光学**：采用水膜全内反射近似 $\mathbf{c}_{\text{wet}} = \mathbf{c}_{\text{dry}}^{1+0.85w}(1 - 0.30w)$ 实现湿布变深变浓，同时显著压低粗糙度、减弱绒面 Sheen 并提升透光率。
 - **经纬编织与薄纱透光**：程序化高频正交经纬波扰动微法线，并按视角余弦计算光学不透明度：
   $$\alpha_{\text{sheer}} = \text{clamp}\left(1 - u_{\text{sheer}} \cdot (1 - 0.45 \cdot c_{\text{yarn}}) \cdot |\mathbf{N}\cdot\mathbf{V}|^{1.28},\; 0.14,\; 1.0\right)$$
   呈现欧根纱正视通透、褶皱与边缘致密发亮的光学质感。
@@ -106,13 +110,14 @@ Shell 与 Strand 共用同一光照函数：
 
 ---
 
-## 4. Fluid（双模式流体与实时焦散）
+## 4. Fluid（三模式流体：肥皂泡簇 / 浅水焦散 / 窗玻璃水珠）
 
-### 4.1 Mode A：Gossamer Soap Bubble（`bubbleSolver.js`, `bubbleShaders.js`）
+### 4.1 Mode A：Gossamer Soap Bubble & Plateau Cluster（`bubbleSolver.js`, `bubbleCluster.js`, `bubbleShaders.js`）
 - **多分辨率球面 Navier-Stokes（7 Pass）**：
   - `256×256`（`wrapS = RepeatWrapping` 无缝环绕，南北极平滑阻尼防奇点）维护速度场 `velTarget` 与液膜厚度场 `filmTarget`；
   - `128×128` 半分辨率求解散度与 18 次 Jacobi 压力投影（Lite 10 次），以 1/4 填充率保留清晰彩带旋涡；
   - `ADVECT_FILM` 中加入微弱重力排液（Drainage），使顶部自然变薄呈银白色、下部翻涌厚彩带。
+- **Multi-Bubble Plateau 集群（最多 14 颗）**：CPU 轻量求解气泡间柔吸引与拖拽体积守恒合并，并向 `BUBBLE_VERTEX_SHADER` 传入最多 4 个邻近接触弦平面 `uContactPlanes[4]`，将相交球冠平滑压平形成真实 Plateau 交界平膜。
 - **物理薄膜干涉着色**：
   取肥皂膜折射率 $n_1 = 1.333$，厚度 $d \in [220, 1150]\text{ nm}$，计算光程差 $\text{OPD} = 2 n_1 d \sqrt{1 - (1 - (\mathbf{N}\cdot\mathbf{V})^2)/n_1^2}$ 及半波相位反转后的 RGB 波长 `[650, 515, 455]` nm 干涉反射率，融合退相干衰减、Schlick Fresnel 与环境反射。
 
@@ -123,9 +128,22 @@ Shell 与 Strand 共用同一光照函数：
   $$I_{\text{caustic}} = 0.24 \cdot \text{clamp}\left(\frac{\|\partial \mathbf{P}_{\text{old}}/\partial x \times \partial \mathbf{P}_{\text{old}}/\partial y\|}{\|\partial \mathbf{P}_{\text{new}}/\partial x \times \partial \mathbf{P}_{\text{new}}/\partial y\|},\; 0,\; 4.5\right)$$
   池底与水面采样 `uCausticsTex` 时附加微小 RGB 偏移实现色散焦散，水面同时叠加 Beer-Lambert 深度指数吸光、折射、菲涅尔天光反射与波峰泡沫。
 
+### 4.3 Mode C：Rain Drops on Frosted Glass（`dropsSolver.js`, `dropsShaders.js`）
+- **Zero-GC CPU 表面张力水珠引擎**：维护 220 颗动态主水珠 + 560 颗静态微尾珠，实现接触角静摩擦滞后（小珠钉住，汇聚超过临界半径后沿 `uGravityDir` 蜿蜒滑落并按体积守恒析出尾珠）、两两融合（$R_{\text{new}} = \sqrt[3]{R_1^3 + R_2^3}$）与合并阻尼颤动。
+- **玻璃凝雾与半球透镜着色**：`128×128` `fogData` 动态记录水珠滑落与手指擦拭留下的透明轨道；单次实例化 Draw Call 绘制所有水珠，片元重建半球法线进行倒置景深散景折射、底部月牙聚光焦散与柔和投影。
+
 ---
 
-## 5. Grass、多环境与 AR 管线
+## 5. Jelly（嵌入式 3D 体积笼软体与半透明凝胶光学）
+
+- **Zero-GC 体积笼 XPBD + 极分解形状匹配（`src/sims/jelly/jellySolver.js`）**：
+  - 在 Mochi 局部包围盒内构建 `5×5×5`（125 节点）三维网格，结合局部结构/剪切弹簧（传播 Q 弹晃动波）与全局 **Oriented Shape Matching**（5 步四元数极分解提取最优刚体旋转 $\mathbf{R}$），保证任意拉扯摔落零反转、高弹回弹且底部具有盘面粘滞摩擦。
+  - 通过预计算的三线性权重驱动 2,451 顶点雕塑网格，并用同一 `samplePoint()` 让眼睛、腮红、鼻子和猫嘴跟随果冻实时形变。
+- **凝胶与焦糖布丁着色（`jellyShaders.js`）**：结合径向厚度估算的 Beer-Lambert 吸光、逆光次表面透光（SSS）、沿折射向量步进 2 层的 3D 悬浮微气泡视差、高光湿润清漆，以及 `Caramel Purin` 预设下的程序化波浪流淌焦糖顶盖。
+
+---
+
+## 6. Grass、多环境与 AR 管线
 
 - **Grass（`src/sims/grass/`）**：100,000 根 14 段 V 型折痕实例化草叶（Lite 45k），由 `256×256` RGBA `DataTexture` 编码生长度（R）、梳理方向（GB）与色偏（A）；接入共享 `lightingBus`，支持 Studio / Cloud Sky / Cozy Desk / AR 四套环境光照。
 - **Cozy Desk 解析软阴影**：桌面胡桃木 Shader 通过平滑并集椭球光线追踪计算 Mochi 轮廓软阴影，并通过 `uShadowStrength` 按当前活跃模拟模块自动调节强度；移轴景深由顶层 DOM `#tiltshift-overlay`（CSS `backdrop-filter + radial-gradient mask`）零 WebGL 后处理开销实现。

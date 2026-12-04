@@ -18,7 +18,8 @@ export function createLightingBus(initial = {}) {
     uEnvTintStrength: { value: initial.envTintStrength ?? 0.0 },
     uTime: { value: 0.0 },
     uWindStrength: { value: initial.windStrength ?? 0.95 },
-    uFurLength: { value: initial.furLength ?? 0.31 }
+    uFurLength: { value: initial.furLength ?? 0.31 },
+    uGravityDir: { value: new THREE.Vector3(0, -1, 0) }
   };
 
   function syncFromLightingState({ keyLight, rimLight }, lightingState) {

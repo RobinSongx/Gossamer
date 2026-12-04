@@ -7,14 +7,59 @@ import {
 } from '../../core/gpgpuSolver.js';
 import { MOCHI_SDF_GLSL } from '../../core/mathUtils.js';
 
+const WETNESS_STEP_FRAGMENT_SHADER = /* glsl */ `
+  uniform sampler2D uWetnessTex;
+  uniform sampler2D uTearMaskTex;
+  uniform float uTexel;
+  uniform float uDelta;
+  uniform float uSprayActive;
+  uniform vec2 uSprayUV;
+  uniform float uSprayRadius;
+
+  varying vec2 vUv;
+
+  void main() {
+    float w = texture2D(uWetnessTex, vUv).r;
+    vec4 mSelf = texture2D(uTearMaskTex, vUv);
+    vec4 mL = texture2D(uTearMaskTex, vec2(max(0.0, vUv.x - uTexel), vUv.y));
+    vec4 mU = texture2D(uTearMaskTex, vec2(vUv.x, max(0.0, vUv.y - uTexel)));
+
+    // Capillary diffusion across intact weave threads (blocked across torn seams)
+    float wR = mSelf.r > 0.5 ? texture2D(uWetnessTex, vec2(min(1.0, vUv.x + uTexel), vUv.y)).r : w;
+    float wL = mL.r > 0.5 ? texture2D(uWetnessTex, vec2(max(0.0, vUv.x - uTexel), vUv.y)).r : w;
+    float wD = mSelf.g > 0.5 ? texture2D(uWetnessTex, vec2(vUv.x, min(1.0, vUv.y + uTexel))).r : w;
+    float wU = mU.g > 0.5 ? texture2D(uWetnessTex, vec2(vUv.x, max(0.0, vUv.y - uTexel))).r : w;
+
+    // Slight gravity-biased downward wicking along vertical warp threads
+    float neighborAvg = (wL + wR + wD * 0.85 + wU * 1.18) / 4.03;
+    float dt = clamp(uDelta, 0.002, 0.033);
+    w += (neighborAvg - w) * min(0.35, dt * 7.5);
+
+    // Gentle evaporation so soaked spots slowly dry out over time
+    w = max(0.0, w - dt * 0.006);
+
+    if (uSprayActive > 0.5) {
+      float d = distance(vUv, uSprayUV);
+      if (d < uSprayRadius) {
+        float brush = pow(1.0 - d / uSprayRadius, 1.45);
+        w = min(1.0, w + brush * dt * 7.2);
+      }
+    }
+
+    gl_FragColor = vec4(clamp(w, 0.0, 1.0), 0.0, 0.0, 1.0);
+  }
+`;
+
 const INTEGRATE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uPosTex;
   uniform sampler2D uVelTex;
   uniform sampler2D uRestPosTex;
+  uniform sampler2D uWetnessTex;
   uniform float uTexel;
   uniform float uDelta;
   uniform float uTime;
   uniform float uGravity;
+  uniform vec3 uGravityDir;
   uniform float uWindStrength;
   uniform float uDamping;
   uniform float uPinsReleased;
@@ -23,7 +68,7 @@ const INTEGRATE_FRAGMENT_SHADER = /* glsl */ `
 
   uniform float uPointerActive;
   uniform float uPointerDown;
-  uniform float uToolMode; // 0 = grab, 1 = wind, 2 = tear
+  uniform float uToolMode; // 0 = grab, 1 = wind, 2 = tear, 3 = wet
   uniform vec2 uGrabUV;
   uniform vec3 uGrabWorldPos;
   uniform vec3 uPointerPos;
@@ -47,7 +92,6 @@ const INTEGRATE_FRAGMENT_SHADER = /* glsl */ `
     float baseInvMass = restData.w;
     float invMass = (uFormMode < 0.5 && uPinsReleased > 0.5) ? 1.0 : baseInvMass;
 
-    // Pinned anchor node
     if (invMass < 0.5) {
       vec3 pinnedPos = uFormMode > 0.5
         ? (uAttachMatrix * vec4(restData.xyz, 1.0)).xyz
@@ -57,24 +101,27 @@ const INTEGRATE_FRAGMENT_SHADER = /* glsl */ `
     }
 
     vec3 vel = velData.xyz;
+    float wetness = texture2D(uWetnessTex, vUv).r;
     float dt = clamp(uDelta, 0.002, 0.022);
 
-    // Estimate local surface normal for aerodynamic wind drag/flutter
     vec3 pL = texture2D(uPosTex, vec2(max(uTexel * 0.5, vUv.x - uTexel), vUv.y)).xyz;
     vec3 pR = texture2D(uPosTex, vec2(min(1.0 - uTexel * 0.5, vUv.x + uTexel), vUv.y)).xyz;
     vec3 pU = texture2D(uPosTex, vec2(vUv.x, max(uTexel * 0.5, vUv.y - uTexel))).xyz;
     vec3 pD = texture2D(uPosTex, vec2(vUv.x, min(1.0 - uTexel * 0.5, vUv.y + uTexel))).xyz;
     vec3 surfN = normalize(cross(pR - pL, pD - pU) + vec3(0.0, 0.0, 1e-5));
 
-    vec3 force = vec3(0.0, -uGravity, 0.0);
+    // Wet fabric becomes up to 2.35x heavier and responds to live 3D Tilt Gravity
+    vec3 gDir = normalize(uGravityDir + vec3(0.0, -1e-5, 0.0));
+    vec3 force = gDir * (uGravity * (1.0 + 1.35 * wetness));
 
-    // Aerodynamic wind lift + flutter normal projection
-    vec3 windVec = curlWind(pos * 0.9, uTime) * (uWindStrength * 2.35);
-    vec3 relWind = windVec - vel * 0.35;
+    // Aerodynamic wind lift (heavier soaked cloth flutters less aggressively)
+    float windWeight = mix(1.0, 0.42, wetness);
+    vec3 windVec = curlWind(pos * 0.9, uTime) * (uWindStrength * 2.35 * windWeight);
+    vec3 relWind = windVec - vel * (0.35 + 0.35 * wetness);
     float aeroDot = dot(relWind, surfN);
     force += surfN * (aeroDot * 1.45) + relWind * 0.42;
 
-    // Interactive tools: Grab (0), Wind Gust (1), Tear Parting (2)
+    // Interactive tools: Grab (0), Wind Gust (1), Tear Parting (2), Wet Spray (3)
     if (uPointerActive > 0.5) {
       if (uToolMode < 0.5 && uPointerDown > 0.5) {
         float dUV = distance(vUv, uGrabUV);
@@ -90,17 +137,25 @@ const INTEGRATE_FRAGMENT_SHADER = /* glsl */ `
           float w = pow(1.0 - dW / 0.85, 1.8);
           force += (uPointerVel * 9.5 + surfN * 2.2) * w;
         }
-      } else if (uToolMode >= 1.5 && uPointerDown > 0.5) {
+      } else if (uToolMode >= 1.5 && uToolMode < 2.5 && uPointerDown > 0.5) {
         float dW = distance(pos, uPointerPos);
         if (dW < 0.36) {
           float w = pow(1.0 - dW / 0.36, 1.6);
           vec3 away = normalize(pos - uPointerPos + vec3(1e-4, 0.0, 0.0));
           force += away * (w * 14.0);
         }
+      } else if (uToolMode >= 2.5 && uPointerDown > 0.5) {
+        // Gentle mist impulse while spraying water
+        float dW = distance(pos, uPointerPos);
+        if (dW < 0.48) {
+          float w = pow(1.0 - dW / 0.48, 1.6);
+          force += vec3(0.0, -0.6, -2.8) * w;
+        }
       }
     }
 
-    vel = (vel + force * dt) * exp(-uDamping * dt);
+    float damp = uDamping + wetness * 0.85;
+    vel = (vel + force * dt) * exp(-damp * dt);
     float spd = length(vel);
     if (spd > 9.5) vel = (vel / spd) * 9.5;
 
@@ -155,20 +210,17 @@ const CONSTRAINT_FRAGMENT_SHADER = /* glsl */ `
     vec3 corr = vec3(0.0);
     float wSum = 0.0;
 
-    // 4 Structural constraints (right, left, down, up)
     corr += solveEdge(p, wi, vec2(vUv.x + uTexel, vUv.y), uRestStepX, maskSelf.r, uStiffness, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x - uTexel, vUv.y), uRestStepX, maskL.r, uStiffness, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x, vUv.y + uTexel), uRestStepY, maskSelf.g, uStiffness, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x, vUv.y - uTexel), uRestStepY, maskU.g, uStiffness, wSum);
 
-    // 4 Shear diagonal constraints
     float shearStiff = uStiffness * 0.82;
     corr += solveEdge(p, wi, vec2(vUv.x + uTexel, vUv.y + uTexel), restDiag, maskSelf.b, shearStiff, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x - uTexel, vUv.y - uTexel), restDiag, maskUL.b, shearStiff, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x - uTexel, vUv.y + uTexel), restDiag, maskSelf.a, shearStiff, wSum);
     corr += solveEdge(p, wi, vec2(vUv.x + uTexel, vUv.y - uTexel), restDiag, maskUR.a, shearStiff, wSum);
 
-    // 4 2-hop Bending constraints (only active when both intermediate structural links are intact)
     float bendStiff = uBendStiffness * 0.65;
     if (bendStiff > 0.01) {
       float aliveR2 = maskSelf.r * texture2D(uTearMaskTex, vec2(vUv.x + uTexel, vUv.y)).r;
@@ -182,7 +234,6 @@ const CONSTRAINT_FRAGMENT_SHADER = /* glsl */ `
       corr += solveEdge(p, wi, vec2(vUv.x, vUv.y - 2.0 * uTexel), uRestStepY * 2.0, aliveU2, bendStiff, wSum);
     }
 
-    // Over-relaxed Jacobi averaging for crisp, non-exploding convergence
     if (wSum > 0.5) {
       p += corr * (1.32 / max(2.2, wSum * 0.52));
     }
@@ -193,10 +244,14 @@ const CONSTRAINT_FRAGMENT_SHADER = /* glsl */ `
 
 const COLLIDE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uPosTex;
+  uniform sampler2D uWetnessTex;
   uniform float uFloorY;
   uniform float uFormMode;
   uniform mat4 uInvAttachMatrix;
   uniform mat4 uAttachMatrix;
+  uniform float uOrbActive;
+  uniform vec3 uOrbPos;
+  uniform float uOrbRadius;
 
   varying vec2 vUv;
 
@@ -206,9 +261,10 @@ const COLLIDE_FRAGMENT_SHADER = /* glsl */ `
     vec4 self = texture2D(uPosTex, vUv);
     vec3 p = self.xyz;
     float wi = self.w;
+    float wetness = texture2D(uWetnessTex, vUv).r;
 
     if (wi > 0.5) {
-      // Mochi-Puff analytical ellipsoid SDF collider in Cape mode
+      // Mochi-Puff analytical ellipsoid SDF collider + wet surface-tension cling
       if (uFormMode > 0.5) {
         vec3 localP = (uInvAttachMatrix * vec4(p, 1.0)).xyz;
         float pad = 0.14;
@@ -217,10 +273,27 @@ const COLLIDE_FRAGMENT_SHADER = /* glsl */ `
           vec3 nLocal = evaluateMochiLocalNormal(localP, pad);
           localP -= nLocal * (sdf - 0.004);
           p = (uAttachMatrix * vec4(localP, 1.0)).xyz;
+        } else if (sdf < 0.055 && wetness > 0.12) {
+          vec3 nLocal = evaluateMochiLocalNormal(localP, pad);
+          localP -= nLocal * (sdf * wetness * 0.30);
+          p = (uAttachMatrix * vec4(localP, 1.0)).xyz;
         }
       }
 
-      // Soft floor / desk contact plane
+      // Interactive 3D Push Orb glass sphere collider + wet cling
+      if (uOrbActive > 0.5) {
+        vec3 dOrb = p - uOrbPos;
+        float distOrb = length(dOrb);
+        float minDist = uOrbRadius + 0.025;
+        if (distOrb < minDist) {
+          vec3 nOrb = distOrb > 1e-5 ? dOrb / distOrb : vec3(0.0, 0.0, 1.0);
+          p = uOrbPos + nOrb * minDist;
+        } else if (distOrb < minDist + 0.055 && wetness > 0.15) {
+          vec3 nOrb = dOrb / distOrb;
+          p -= nOrb * ((distOrb - minDist) * wetness * 0.28);
+        }
+      }
+
       if (p.y < uFloorY) {
         p.y = uFloorY;
       }
@@ -265,7 +338,7 @@ const COPY_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-export function createClothSolver(renderer, gridSize = 80) {
+export function createClothSolver(renderer, gridSize = 96) {
   const probe = probeFloatRTTSupport(renderer);
   const gl = renderer.getContext();
   const hasFullFloat = Boolean(
@@ -290,8 +363,14 @@ export function createClothSolver(renderer, gridSize = 80) {
     generateMipmaps: false
   });
   const velTarget = createPingPongTarget(gridSize, gridSize, rtOpts);
+  const wetnessTarget = createPingPongTarget(gridSize, gridSize, {
+    type: probe.type,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.ClampToEdgeWrapping,
+    wrapT: THREE.ClampToEdgeWrapping
+  });
 
-  // Rest position & pin mask texture
   const restData = new Float32Array(gridSize * gridSize * 4);
   const restTex = new THREE.DataTexture(restData, gridSize, gridSize, THREE.RGBAFormat, THREE.FloatType);
   restTex.minFilter = THREE.NearestFilter;
@@ -299,7 +378,6 @@ export function createClothSolver(renderer, gridSize = 80) {
   restTex.wrapS = THREE.ClampToEdgeWrapping;
   restTex.wrapT = THREE.ClampToEdgeWrapping;
 
-  // Tear mask RGBA8: R=right, G=down, B=down-right, A=down-left
   const tearData = new Uint8Array(gridSize * gridSize * 4);
   const tearMaskTex = new THREE.DataTexture(tearData, gridSize, gridSize, THREE.RGBAFormat, THREE.UnsignedByteType);
   tearMaskTex.minFilter = THREE.NearestFilter;
@@ -308,21 +386,33 @@ export function createClothSolver(renderer, gridSize = 80) {
   tearMaskTex.wrapT = THREE.ClampToEdgeWrapping;
 
   let currentFormMode = 'veil';
-  let restStepX = 2.6 / (gridSize - 1);
-  let restStepY = 2.3 / (gridSize - 1);
+  let restStepX = 2.65 / (gridSize - 1);
+  let restStepY = 2.1 / (gridSize - 1);
 
   const copyPass = createFullscreenPass(COPY_FRAGMENT_SHADER, {
     uSrcTex: { value: restTex }
+  });
+
+  const wetnessPass = createFullscreenPass(WETNESS_STEP_FRAGMENT_SHADER, {
+    uWetnessTex: { value: null },
+    uTearMaskTex: { value: tearMaskTex },
+    uTexel: { value: 1.0 / gridSize },
+    uDelta: { value: 0.016 },
+    uSprayActive: { value: 0.0 },
+    uSprayUV: { value: new THREE.Vector2(0.5, 0.5) },
+    uSprayRadius: { value: 0.14 }
   });
 
   const integratePass = createFullscreenPass(INTEGRATE_FRAGMENT_SHADER, {
     uPosTex: { value: null },
     uVelTex: { value: null },
     uRestPosTex: { value: restTex },
+    uWetnessTex: { value: null },
     uTexel: { value: 1.0 / gridSize },
     uDelta: { value: 0.016 },
     uTime: { value: 0.0 },
     uGravity: { value: 2.4 },
+    uGravityDir: { value: new THREE.Vector3(0, -1, 0) },
     uWindStrength: { value: 0.9 },
     uDamping: { value: 1.45 },
     uPinsReleased: { value: 0.0 },
@@ -349,10 +439,14 @@ export function createClothSolver(renderer, gridSize = 80) {
 
   const collidePass = createFullscreenPass(COLLIDE_FRAGMENT_SHADER, {
     uPosTex: { value: null },
+    uWetnessTex: { value: null },
     uFloorY: { value: -0.92 },
     uFormMode: { value: 0.0 },
     uAttachMatrix: { value: new THREE.Matrix4() },
-    uInvAttachMatrix: { value: new THREE.Matrix4() }
+    uInvAttachMatrix: { value: new THREE.Matrix4() },
+    uOrbActive: { value: 0.0 },
+    uOrbPos: { value: new THREE.Vector3(0, 0.05, -0.35) },
+    uOrbRadius: { value: 0.52 }
   });
 
   const velUpdatePass = createFullscreenPass(VELOCITY_UPDATE_FRAGMENT_SHADER, {
@@ -366,18 +460,26 @@ export function createClothSolver(renderer, gridSize = 80) {
     for (let j = 0; j < gridSize; j++) {
       for (let i = 0; i < gridSize; i++) {
         const idx = (j * gridSize + i) * 4;
-        tearData[idx] = i < gridSize - 1 ? 255 : 0; // Right
-        tearData[idx + 1] = j < gridSize - 1 ? 255 : 0; // Down
-        tearData[idx + 2] = i < gridSize - 1 && j < gridSize - 1 ? 255 : 0; // Down-Right
-        tearData[idx + 3] = i > 0 && j < gridSize - 1 ? 255 : 0; // Down-Left
+        tearData[idx] = i < gridSize - 1 ? 255 : 0;
+        tearData[idx + 1] = j < gridSize - 1 ? 255 : 0;
+        tearData[idx + 2] = i < gridSize - 1 && j < gridSize - 1 ? 255 : 0;
+        tearData[idx + 3] = i > 0 && j < gridSize - 1 ? 255 : 0;
       }
     }
     tearMaskTex.needsUpdate = true;
   }
 
-  function resetCloth(formMode = currentFormMode, attachMatrix = null) {
+  function setWetnessAll(level) {
+    const v = Math.max(0.0, Math.min(1.0, level));
+    wetnessTarget.clear(renderer, v, 0, 0, 1);
+  }
+
+  function resetCloth(formMode = currentFormMode, attachMatrix = null, clearWet = true) {
     currentFormMode = formMode;
     resetTearMask();
+    if (clearWet) {
+      setWetnessAll(0.0);
+    }
 
     const width = formMode === 'cape' ? 2.15 : 2.65;
     const height = formMode === 'cape' ? 1.95 : 2.10;
@@ -395,7 +497,6 @@ export function createClothSolver(renderer, gridSize = 80) {
 
         let x, y, z, invMass = 1.0;
         if (formMode === 'cape') {
-          // Curved collar wrapped around Mochi's back/shoulders draping behind (-Z)
           const collarAngle = (u - 0.5) * Math.PI * 1.12;
           const radius = 0.88 + v * 0.42;
           x = Math.sin(collarAngle) * radius * (0.9 + 0.35 * v);
@@ -405,7 +506,6 @@ export function createClothSolver(renderer, gridSize = 80) {
             invMass = 0.0;
           }
         } else {
-          // Floating Veil Curtain pinned at 5 elegant top rings
           x = (u - 0.5) * width;
           y = 1.20 - v * height;
           z = Math.sin(u * Math.PI * 3.0) * 0.06;
@@ -426,7 +526,6 @@ export function createClothSolver(renderer, gridSize = 80) {
     }
     restTex.needsUpdate = true;
 
-    // Seed initial GPU position texture (in world/local space)
     if (formMode === 'cape' && attachMatrix) {
       const initWorld = new Float32Array(gridSize * gridSize * 4);
       for (let k = 0; k < gridSize * gridSize; k++) {
@@ -455,9 +554,6 @@ export function createClothSolver(renderer, gridSize = 80) {
     velTarget.clear(renderer, 0, 0, 0, 0);
   }
 
-  /**
-   * Severs cloth edges along a UV stroke segment from (u0, v0) to (u1, v1).
-   */
   function tearSegment(u0, v0, u1, v1, radiusCells = 1.6) {
     const x0 = u0 * (gridSize - 1);
     const y0 = v0 * (gridSize - 1);
@@ -472,7 +568,7 @@ export function createClothSolver(renderer, gridSize = 80) {
       const cy = y0 + (y1 - y0) * t;
       const minI = Math.max(1, Math.floor(cx - radiusCells));
       const maxI = Math.min(gridSize - 2, Math.ceil(cx + radiusCells));
-      const minJ = Math.max(1, Math.floor(cy - radiusCells)); // Preserve top pin row
+      const minJ = Math.max(1, Math.floor(cy - radiusCells));
       const maxJ = Math.min(gridSize - 2, Math.ceil(cy + radiusCells));
 
       for (let j = minJ; j <= maxJ; j++) {
@@ -502,6 +598,7 @@ export function createClothSolver(renderer, gridSize = 80) {
     dt,
     time,
     gravity,
+    gravityDir,
     windStrength,
     stiffness,
     bendStiffness,
@@ -516,10 +613,23 @@ export function createClothSolver(renderer, gridSize = 80) {
     grabUV,
     grabWorldPos,
     pointerPos,
-    pointerVel
+    pointerVel,
+    sprayUV,
+    orbActive,
+    orbPos,
+    orbRadius
   }) {
     const safeDt = Math.min(Math.max(dt, 0.002), 0.022);
     const isCape = formMode === 'cape' ? 1.0 : 0.0;
+
+    // 0. Step Wetness capillary diffusion & spray painting
+    const wu = wetnessPass.uniforms;
+    wu.uWetnessTex.value = wetnessTarget.read.texture;
+    wu.uDelta.value = safeDt;
+    wu.uSprayActive.value = pointerActive && pointerDown && toolMode >= 2.5 ? 1.0 : 0.0;
+    if (sprayUV) wu.uSprayUV.value.copy(sprayUV);
+    wetnessPass.render(renderer, wetnessTarget.write);
+    wetnessTarget.swap();
 
     // Preserve x_n before constraint projection
     copyPass.uniforms.uSrcTex.value = posTarget.read.texture;
@@ -529,9 +639,11 @@ export function createClothSolver(renderer, gridSize = 80) {
     const iu = integratePass.uniforms;
     iu.uPosTex.value = posTarget.read.texture;
     iu.uVelTex.value = velTarget.read.texture;
+    iu.uWetnessTex.value = wetnessTarget.read.texture;
     iu.uDelta.value = safeDt;
     iu.uTime.value = time;
     iu.uGravity.value = gravity;
+    if (gravityDir) iu.uGravityDir.value.copy(gravityDir);
     iu.uWindStrength.value = windStrength;
     iu.uPinsReleased.value = pinsReleased ? 1.0 : 0.0;
     iu.uFormMode.value = isCape;
@@ -558,9 +670,10 @@ export function createClothSolver(renderer, gridSize = 80) {
       posTarget.swap();
     }
 
-    // 3. Collision pass (Mochi SDF in Cape mode + floor plane)
+    // 3. Collision pass (Mochi SDF + Push Orb + floor plane + wet cling)
     const colU = collidePass.uniforms;
     colU.uPosTex.value = posTarget.read.texture;
+    colU.uWetnessTex.value = wetnessTarget.read.texture;
     colU.uFloorY.value = floorY ?? -0.92;
     colU.uFormMode.value = isCape;
     if (attachMatrix) {
@@ -568,10 +681,14 @@ export function createClothSolver(renderer, gridSize = 80) {
       invAttachTmp.copy(attachMatrix).invert();
       colU.uInvAttachMatrix.value.copy(invAttachTmp);
     }
+    colU.uOrbActive.value = orbActive ? 1.0 : 0.0;
+    if (orbPos) colU.uOrbPos.value.copy(orbPos);
+    colU.uOrbRadius.value = orbRadius ?? 0.52;
+
     collidePass.render(renderer, posTarget.write);
     posTarget.swap();
 
-    // 4. XPBD velocity update: v_{n+1} = (x_{n+1} - x_n) / dt
+    // 4. XPBD velocity update
     const vu = velUpdatePass.uniforms;
     vu.uPosNewTex.value = posTarget.read.texture;
     vu.uPosOldTex.value = posStartTarget.texture;
@@ -586,22 +703,26 @@ export function createClothSolver(renderer, gridSize = 80) {
     descriptor: createSolverDescriptor('webgl2-fbo', gridSize),
     gridSize,
     resetCloth,
+    setWetnessAll,
     tearSegment,
     step,
     getStateTextures() {
       return {
         position: posTarget.read.texture,
         velocity: velTarget.read.texture,
-        tearMask: tearMaskTex
+        tearMask: tearMaskTex,
+        wetness: wetnessTarget.read.texture
       };
     },
     dispose() {
       posTarget.dispose();
       posStartTarget.dispose();
       velTarget.dispose();
+      wetnessTarget.dispose();
       restTex.dispose();
       tearMaskTex.dispose();
       copyPass.dispose();
+      wetnessPass.dispose();
       integratePass.dispose();
       constraintPass.dispose();
       collidePass.dispose();

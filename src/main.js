@@ -1,22 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createLightingBus } from './core/lightingBus.js';
+import { createGravitySensor } from './core/gravitySensor.js';
 import { createEnvironmentManager, sanitizeEnvId } from './core/environments.js';
 import { createUIShell } from './core/uiShell.js';
-import { createFurSimulation } from './sims/fur/index.js';
-import { createClothSimulation } from './sims/cloth/index.js';
-import { createFluidSimulation } from './sims/fluid/index.js';
-import { createGrassSimulation } from './sims/grass/index.js';
+import { tr, onLangChange, formatLoading } from './core/i18n.js';
 
 const container = document.getElementById('canvas-container');
 const uiContainer = document.getElementById('ui-root');
 const hudHint = document.getElementById('hud-hint');
 
+let lastRawHudHint = '';
 function setHudHint(text) {
-  if (hudHint) hudHint.textContent = text;
+  lastRawHudHint = String(text || '');
+  if (hudHint) hudHint.textContent = tr(lastRawHudHint);
 }
 
-// Parse URL query parameters (?sim=fur|cloth|fluid|grass&env=studio|meadow|highrise|ar&physics=lite|high)
 const urlParams = new URLSearchParams(window.location.search);
 const forceLite =
   urlParams.get('gpuFur') === '0' ||
@@ -24,18 +23,65 @@ const forceLite =
   urlParams.get('physics') === 'lite';
 let gpuHighEnabled = !forceLite;
 
+// Dynamic import() catalog for clean Rollup/Rolldown code splitting & lazy initialization
 const SIM_CATALOG = [
-  { id: 'fur', label: 'Fur', accentColor: '#ff8fb1', factory: createFurSimulation },
-  { id: 'cloth', label: 'Cloth', accentColor: '#93c5fd', factory: createClothSimulation },
-  { id: 'fluid', label: 'Fluid', accentColor: '#67e8f9', factory: createFluidSimulation },
-  { id: 'grass', label: 'Grass', accentColor: '#4ade80', factory: createGrassSimulation }
+  {
+    id: 'fur',
+    label: 'Fur',
+    galleryTitle: 'Mochi-Puff Fur',
+    tag: '64 Shells + 60k Strands',
+    description: 'Hybrid volumetric shells, 3D cylindrical strands, Marschner BSDF & 128² spherical Verlet physics.',
+    accentColor: '#ff8fb1',
+    cardGradient: 'linear-gradient(135deg, #5e2bff 0%, #c084fc 52%, #ff9ec7 100%)',
+    loader: () => import('./sims/fur/index.js').then((m) => m.createFurSimulation)
+  },
+  {
+    id: 'cloth',
+    label: 'Cloth',
+    galleryTitle: 'Wet Organza & Cape',
+    tag: '96² XPBD + Tear + Wet',
+    description: 'Sheer organza & silk micro-fiber BRDF with capillary wetness, tear-safe seams, Push Orb & Mochi cape.',
+    accentColor: '#93c5fd',
+    cardGradient: 'linear-gradient(135deg, #1e1b4b 0%, #6366f1 48%, #e0f2fe 100%)',
+    loader: () => import('./sims/cloth/index.js').then((m) => m.createClothSimulation)
+  },
+  {
+    id: 'fluid',
+    label: 'Fluid',
+    galleryTitle: 'Bubbles, Basin & Rain Drops',
+    tag: 'Navier-Stokes + Caustics + Drops',
+    description: 'Thin-film soap bubble clusters, GPU area-ratio water caustics, and surface-tension raindrops on frosted glass.',
+    accentColor: '#67e8f9',
+    cardGradient: 'linear-gradient(135deg, #0369a1 0%, #22d3ee 52%, #f5d0fe 100%)',
+    loader: () => import('./sims/fluid/index.js').then((m) => m.createFluidSimulation)
+  },
+  {
+    id: 'jelly',
+    label: 'Jelly',
+    galleryTitle: 'Jelly Mochi & Purin',
+    tag: '3D Cage PBD + Gelatin SSS',
+    description: 'Q-bounce softbody Mochi pudding with oriented shape matching, backlit translucency, micro-bubbles & caramel glaze.',
+    accentColor: '#fbbf24',
+    cardGradient: 'linear-gradient(135deg, #78350f 0%, #f59e0b 48%, #fef08a 100%)',
+    loader: () => import('./sims/jelly/index.js').then((m) => m.createJellySimulation)
+  },
+  {
+    id: 'grass',
+    label: 'Grass',
+    galleryTitle: 'GPU Meadow Brush',
+    tag: '100k Blades + Live Paint',
+    description: 'Paint, mow, and comb 100,000 V-folded botanical grass blades across seamless Sobel loam soil.',
+    accentColor: '#4ade80',
+    cardGradient: 'linear-gradient(135deg, #14532d 0%, #22c55e 58%, #bef264 100%)',
+    loader: () => import('./sims/grass/index.js').then((m) => m.createGrassSimulation)
+  }
 ];
+
 const ALLOWED_SIM_IDS = new Set(SIM_CATALOG.map((s) => s.id));
 const requestedSim = urlParams.get('sim');
 const initialSimId = requestedSim && ALLOWED_SIM_IDS.has(requestedSim) ? requestedSim : 'fur';
 const initialEnvId = sanitizeEnvId(urlParams.get('env'), 'studio');
 
-// Shared lighting & wind state synchronized across environments, Three.js lights, and all simulation shaders
 const lightingState = {
   environment: initialEnvId,
   keyColor: '#fff7ed',
@@ -45,7 +91,7 @@ const lightingState = {
   windStrength: 0.95
 };
 
-// 1. Single Shared WebGL2 Renderer (alpha: true so CSS gradients or live AR webcam shine through)
+// 1. Single Shared WebGL2 Renderer
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
@@ -79,11 +125,12 @@ controls.maxDistance = 24.0;
 controls.maxPolarAngle = Math.PI * 0.62;
 controls.target.set(0, 0.05, 0);
 
-// 3. Synchronized 3-Point Studio Lighting Rig + Shared Lighting Bus
+// 3. Synchronized 3-Point Studio Lighting Rig + Shared Lighting & Gravity Bus
 const keyLight = new THREE.DirectionalLight('#fff7ed', lightingState.lightIntensity * 1.4);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
 keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.02;
 keyLight.shadow.radius = 2.5;
 keyLight.shadow.camera.left = -2.2;
 keyLight.shadow.camera.right = 2.2;
@@ -102,12 +149,13 @@ const hemiLight = new THREE.HemisphereLight('#f5d0fe', '#1e1b4b', 0.85);
 scene.add(hemiLight);
 
 const lightingBus = createLightingBus(lightingState);
+const gravitySensor = createGravitySensor();
 
 function syncLighting() {
   lightingBus.syncFromLightingState({ keyLight, rimLight }, lightingState);
 }
 
-// 4. Shared Multi-Environment Manager (Studio, Cloud Sky, Cozy Desk, AR Camera)
+// 4. Shared Multi-Environment Manager
 const envManager = createEnvironmentManager({
   scene,
   renderer,
@@ -119,17 +167,23 @@ const envManager = createEnvironmentManager({
   camera
 });
 
-// 5. Lazy Simulation Module Registry
+// 5. Async Lazy Simulation Module Registry
 const simInstances = new Map();
 let activeSim = null;
+let pendingSimId = null;
 let tapToPlaceEnabled = true;
 
-function getOrCreateSimulation(simId) {
+async function getOrCreateSimulation(simId) {
   if (simInstances.has(simId)) {
     return simInstances.get(simId);
   }
   const entry = SIM_CATALOG.find((s) => s.id === simId) || SIM_CATALOG[0];
-  const instance = entry.factory({
+  const factory = await entry.loader();
+  // Double-check cache in case two concurrent switches requested the same sim
+  if (simInstances.has(simId)) {
+    return simInstances.get(simId);
+  }
+  const instance = factory({
     renderer,
     lightingBus,
     initialGpuHigh: gpuHighEnabled
@@ -178,24 +232,35 @@ function applyEnvironmentPreset(envId) {
   }
 }
 
-function switchSimulation(simId) {
+async function switchSimulation(simId) {
   if (!ALLOWED_SIM_IDS.has(simId)) return;
-  if (activeSim && activeSim.id === simId) return;
+  if (activeSim && activeSim.id === simId && pendingSimId === null) return;
 
-  if (activeSim) {
+  pendingSimId = simId;
+  uiShell.setActiveSimulationUI(simId);
+  const catalogEntry = SIM_CATALOG.find((s) => s.id === simId);
+  setHudHint(formatLoading(catalogEntry ? catalogEntry.label : simId));
+
+  const nextSim = await getOrCreateSimulation(simId);
+  // Ignore stale async resolution if user clicked another module mid-load
+  if (pendingSimId !== simId) return;
+  pendingSimId = null;
+
+  if (activeSim && activeSim !== nextSim) {
     activeSim.unmount();
   }
 
-  activeSim = getOrCreateSimulation(simId);
+  activeSim = nextSim;
   activeSim.setHighPhysicsMode(gpuHighEnabled);
   activeSim.applyEnvironment(lightingState.environment);
   activeSim.mount();
 
-  uiShell.setActiveSimulationUI(simId);
   uiShell.renderModuleControls(activeSim, activeSim.state, (key, value) => {
     activeSim.onParamChange(key, value);
     if (key === 'fluidMode' || key === 'formMode') {
       applyCameraFramingForActiveSim();
+      setHudHint(activeSim.getHintText(lightingState.environment));
+    } else if (key === 'toolMode' || key === 'pushOrb' || key === 'bubbleCluster' || key === 'wipeFogTool') {
       setHudHint(activeSim.getHintText(lightingState.environment));
     }
   });
@@ -204,7 +269,6 @@ function switchSimulation(simId) {
   applyCameraFramingForActiveSim();
   setHudHint(activeSim.getHintText(lightingState.environment));
 
-  // Sync URL cleanly without page reload
   try {
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('sim', simId);
@@ -221,7 +285,9 @@ const uiShell = createUIShell({
   activeSimId: initialSimId,
   lightingState,
   gpuHighEnabled,
-  onSelectSim: (simId) => switchSimulation(simId),
+  onSelectSim: (simId) => {
+    void switchSimulation(simId);
+  },
   onSelectEnv: (envId) => applyEnvironmentPreset(envId),
   onToggleGpuHigh: (enabled) => {
     gpuHighEnabled = Boolean(enabled);
@@ -234,6 +300,15 @@ const uiShell = createUIShell({
       gpuHighEnabled
         ? 'GPU Physics: High · Full GPGPU resolution & high-iteration solvers'
         : 'Lite Mode · Lightweight solvers for maximum battery & frame rate'
+    );
+  },
+  onToggleTilt: async (enabled) => {
+    const active = await gravitySensor.setEnabled(enabled);
+    uiShell.setTiltUI(active);
+    setHudHint(
+      active
+        ? 'Tilt Gravity ON · Tilt phone or press Arrow keys to steer gravity across Cloth & Rain Drops'
+        : 'Tilt Gravity OFF · Restored downward vertical gravity'
     );
   },
   onLightingChange: () => {
@@ -269,17 +344,9 @@ const uiShell = createUIShell({
   }
 });
 
-// Wire AR live telemetry callbacks to UI Shell
-envManager.onARStatusChange((statusText, isLive) => {
-  uiShell.setARStatus(statusText, isLive);
-});
+envManager.onARStatusChange((statusText, isLive) => uiShell.setARStatus(statusText, isLive));
 envManager.onPlaneDetected((planeInfo) => {
-  uiShell.setARPlaneStatus(
-    planeInfo.surfaceType,
-    planeInfo.planeY,
-    planeInfo.confidence,
-    planeInfo.featureCount
-  );
+  uiShell.setARPlaneStatus(planeInfo.surfaceType, planeInfo.planeY, planeInfo.confidence, planeInfo.featureCount);
 });
 envManager.onLightEstimated((lightInfo) => {
   if (lightingState.environment !== 'ar') return;
@@ -292,9 +359,16 @@ envManager.onLightEstimated((lightInfo) => {
   uiShell.setARLightStatus(lightInfo);
 });
 
-// Initialize default simulation & environment
-switchSimulation(initialSimId);
+// Boot default simulation & environment
+onLangChange(() => {
+  if (activeSim) {
+    setHudHint(activeSim.getHintText(lightingState.environment));
+  } else if (lastRawHudHint) {
+    setHudHint(lastRawHudHint);
+  }
+});
 applyEnvironmentPreset(initialEnvId);
+void switchSimulation(initialSimId);
 
 // 7. Unified Interactive 3D Pointer Routing
 const raycaster = new THREE.Raycaster();
@@ -309,7 +383,9 @@ function isEventOnUIOverlay(e) {
       (e.target.closest('#ui-root') ||
         e.target.closest('#page-nav') ||
         e.target.closest('#scene-nav') ||
-        e.target.closest('#gpu-mode-pill') ||
+        e.target.closest('#bottom-left-dock') ||
+        e.target.closest('#zen-exit-pill') ||
+        e.target.closest('#works-gallery-modal') ||
         e.target.closest('#mobile-controls-btn') ||
         e.target.closest('#mobile-sheet-backdrop'))
   );
@@ -412,6 +488,8 @@ function animate() {
   }
 
   controls.update();
+  const gDir = gravitySensor.update(dt);
+  lightingBus.uniforms.uGravityDir.value.copy(gDir);
   lightingBus.uniforms.uTime.value = elapsedTime;
   lightingBus.uniforms.uWindStrength.value = lightingState.windStrength;
 

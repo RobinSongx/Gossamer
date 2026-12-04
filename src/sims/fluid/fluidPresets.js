@@ -4,6 +4,7 @@ export const FLUID_PRESETS = [
     swatchA: '#e0f2fe',
     swatchB: '#f472b6',
     fluidMode: 'bubble',
+    bubbleCluster: false,
     tintColor: '#e0f2fe',
     deepColor: '#38bdf8',
     filmThickness: 0.48,
@@ -11,27 +12,31 @@ export const FLUID_PRESETS = [
     vorticity: 24.0,
     viscosity: 0.991,
     causticIntensity: 1.25,
-    waveDamping: 0.986
+    waveDamping: 0.986,
+    rainRate: 1.0
   },
   {
-    name: 'Iridescent Oil',
+    name: 'Bubble Cluster',
     swatchA: '#c084fc',
     swatchB: '#22d3ee',
     fluidMode: 'bubble',
+    bubbleCluster: true,
     tintColor: '#f5d0fe',
     deepColor: '#6366f1',
-    filmThickness: 0.72,
-    iridescence: 1.25,
-    vorticity: 34.0,
-    viscosity: 0.995,
+    filmThickness: 0.68,
+    iridescence: 1.2,
+    vorticity: 32.0,
+    viscosity: 0.994,
     causticIntensity: 1.25,
-    waveDamping: 0.986
+    waveDamping: 0.986,
+    rainRate: 1.0
   },
   {
     name: 'Crystal Lagoon',
     swatchA: '#67e8f9',
     swatchB: '#0369a1',
     fluidMode: 'basin',
+    bubbleCluster: false,
     tintColor: '#67e8f9',
     deepColor: '#0369a1',
     filmThickness: 0.45,
@@ -39,20 +44,23 @@ export const FLUID_PRESETS = [
     vorticity: 22.0,
     viscosity: 0.99,
     causticIntensity: 1.4,
-    waveDamping: 0.986
+    waveDamping: 0.986,
+    rainRate: 1.0
   },
   {
-    name: 'Twilight Pond',
-    swatchA: '#5eead4',
-    swatchB: '#1e1b4b',
-    fluidMode: 'basin',
-    tintColor: '#5eead4',
-    deepColor: '#1e1b4b',
-    filmThickness: 0.55,
-    iridescence: 0.95,
-    vorticity: 26.0,
+    name: 'Rainy Window',
+    swatchA: '#bae6fd',
+    swatchB: '#312e81',
+    fluidMode: 'drops',
+    bubbleCluster: false,
+    tintColor: '#bae6fd',
+    deepColor: '#1e293b',
+    filmThickness: 0.5,
+    iridescence: 0.9,
+    vorticity: 24.0,
     viscosity: 0.992,
-    causticIntensity: 1.15,
-    waveDamping: 0.99
+    causticIntensity: 1.2,
+    waveDamping: 0.988,
+    rainRate: 1.15
   }
 ];

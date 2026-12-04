@@ -1,0 +1,62 @@
+export const JELLY_PRESETS = [
+  {
+    name: 'Caramel Purin',
+    swatchA: '#78350f',
+    swatchB: '#fde68a',
+    bodyColor: '#fef08a',
+    coreColor: '#f59e0b',
+    caramelColor: '#5c1d07',
+    caramelAmount: 0.92,
+    translucency: 0.72,
+    bubbles: 0.25,
+    glossiness: 0.94,
+    stiffness: 0.42,
+    damping: 0.968,
+    bounciness: 0.62
+  },
+  {
+    name: 'White Peach',
+    swatchA: '#ffe4e6',
+    swatchB: '#fb7185',
+    bodyColor: '#ffe4ec',
+    coreColor: '#ff7aa2',
+    caramelColor: '#fb7185',
+    caramelAmount: 0.18,
+    translucency: 0.88,
+    bubbles: 0.55,
+    glossiness: 0.96,
+    stiffness: 0.34,
+    damping: 0.974,
+    bounciness: 0.72
+  },
+  {
+    name: 'Matcha Pudding',
+    swatchA: '#dcfce7',
+    swatchB: '#15803d',
+    bodyColor: '#86efac',
+    coreColor: '#166534',
+    caramelColor: '#f0fdf4',
+    caramelAmount: 0.42,
+    translucency: 0.68,
+    bubbles: 0.32,
+    glossiness: 0.9,
+    stiffness: 0.46,
+    damping: 0.966,
+    bounciness: 0.58
+  },
+  {
+    name: 'Starlight Slime',
+    swatchA: '#e0f2fe',
+    swatchB: '#818cf8',
+    bodyColor: '#bae6fd',
+    coreColor: '#6366f1',
+    caramelColor: '#c084fc',
+    caramelAmount: 0.0,
+    translucency: 0.96,
+    bubbles: 0.95,
+    glossiness: 1.0,
+    stiffness: 0.26,
+    damping: 0.978,
+    bounciness: 0.78
+  }
+];

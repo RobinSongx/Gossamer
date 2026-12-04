@@ -1,7 +1,8 @@
 {
   "name": "gossamer",
   "private": true,
-  "version": "2.0.0",
+  "type": "module",
+  "version": "3.0.0",
   "description": "Gossamer — Interactive 3D WebGL2 GPGPU soft-matter physics and shading laboratory featuring Fur, Cloth, Fluid, and Grass across studio, cloud sky, cozy desk, and live AR camera environments.",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",

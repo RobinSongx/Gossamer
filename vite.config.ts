@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
+const rootDir = import.meta.dirname;
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -9,10 +11,11 @@ export default defineConfig({
     host: '0.0.0.0',
   },
   build: {
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        grass: resolve(__dirname, 'grass.html'),
+        main: resolve(rootDir, 'index.html'),
+        grass: resolve(rootDir, 'grass.html'),
       },
     },
   },
