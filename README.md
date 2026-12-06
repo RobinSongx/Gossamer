@@ -1,51 +1,218 @@
-# Gossamer — Real-Time 3D Soft-Matter GPU Simulation Lab
+<div align="center">
 
-**Gossamer**（游丝 / 薄纱）是一个零外部 3D 模型与贴图资产、100% 程序化的 WebGL2 GPGPU + CPU 混合双核实时柔物物理与光学着色实验室。单页按需懒加载五大柔物模拟系列，共享同一个 `THREE.WebGLRenderer`、统一三点布光与陀螺仪重力总线、四套程序化环境（含实时 AR 摄像头光照/平面估计）以及支持 **Works Gallery（`G`）** 与 **Zen 纯净模式（`Z`）** 的玻璃拟态 UI。
+<h1>⊞ Gossamer</h1>
+
+<p><strong>Real-Time 3D Soft-Matter Physics &amp; Physical Optics Lab in the Browser</strong></p>
+
+<p>
+  Zero external 3D models. Zero bitmap textures. 100% procedural WebGL2 GPGPU + CPU soft-matter
+  simulations spanning five tactile materials, four live environments, and built-in EN / 中文 i18n.
+</p>
+
+<p>
+  <a href="https://gossamer-3d.vercel.app/">
+    <img src="https://img.shields.io/badge/Live_Demo-gossamer--3d.vercel.app-6366f1?style=for-the-badge" alt="Live Demo" />
+  </a>
+  <img src="https://img.shields.io/badge/Version-3.0.0-111827?style=for-the-badge" alt="Version 3.0.0" />
+  <img src="https://img.shields.io/badge/Engine-WebGL2%20%C2%B7%20GPGPU-0ea5e9?style=for-the-badge" alt="WebGL2 GPGPU" />
+  <img src="https://img.shields.io/badge/Assets-100%25%20Procedural-10b981?style=for-the-badge" alt="100% Procedural" />
+</p>
+
+<p>
+  <strong><a href="https://gossamer-3d.vercel.app/">Launch Live Demo</a></strong>
+  &nbsp;·&nbsp;
+  <a href="#simulation-suites">Simulations</a>
+  &nbsp;·&nbsp;
+  <a href="#environments--ar-pipeline">Environments &amp; AR</a>
+  &nbsp;·&nbsp;
+  <a href="#quick-start">Quick Start</a>
+  &nbsp;·&nbsp;
+  <a href="./docs/ARCHITECTURE.md">Architecture</a>
+  &nbsp;·&nbsp;
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+</div>
 
 ---
 
-## 五大核心模拟系列
+<p align="center">
+  <a href="https://gossamer-3d.vercel.app/?sim=fur&env=studio"><img src="./docs/screenshots/fur-studio.png" width="49%" alt="Mochi-Puff Fur — 64 Volumetric Shells and 60,000 Marschner Hair Strands" /></a>
+  <a href="https://gossamer-3d.vercel.app/?sim=jelly&env=highrise"><img src="./docs/screenshots/jelly-purin.png" width="49%" alt="Jelly Mochi Caramel Purin — 3D Cage Softbody in Cozy Desk Tilt-Shift View" /></a>
+</p>
+<p align="center">
+  <a href="https://gossamer-3d.vercel.app/?sim=cloth&env=studio"><img src="./docs/screenshots/cloth-organza.png" width="49%" alt="Wet Organza and Silk Cloth — 96x96 Float32 XPBD with Capillary Wetness and Tear-Safe Seams" /></a>
+  <a href="https://gossamer-3d.vercel.app/?sim=fluid&env=studio"><img src="./docs/screenshots/fluid-bubbles.png" width="49%" alt="Soap Bubble Plateau Cluster — Spherical Navier-Stokes and Thin-Film Interference" /></a>
+</p>
+<p align="center">
+  <a href="https://gossamer-3d.vercel.app/?sim=fluid&env=studio"><img src="./docs/screenshots/fluid-caustics.png" width="49%" alt="Crystal Lagoon Shallow Water — Real-Time GPU Area-Ratio Caustics and Floating Mochi" /></a>
+  <a href="https://gossamer-3d.vercel.app/?sim=grass&env=meadow"><img src="./docs/screenshots/grass-meadow.png" width="49%" alt="GPU Meadow Brush — 100,000 V-Folded Grass Blades under Cloud Sky" /></a>
+</p>
 
-| 模块 | 物理求解器 | 渲染与光学特性 | 核心交互 |
-| :--- | :--- | :--- | :--- |
-| **Fur（绒毛）** | `128×128` 球面弹簧 Verlet Ping-Pong + 角色惯性耦合 | 64 层实例化体积壳 + 60,000 根 20 段 3D 圆柱公告牌发丝 + Marschner/Kajiya-Kay 双高光（R / TRT / TT）+ Beer-Lambert 体积自阴影 | 拖拽抚摸梳理、点击 Boop 冲击波、AR 点击放置 |
-| **Cloth（湿薄纱与织物）** | `96×96` Float32 XPBD/Verlet（8 子步结构/剪切/弯曲 + SDF 碰撞）+ `96×96` 含水毛细扩散场 | 撕裂安全每格独立拓扑（零拉丝）、湿纤维全内反射变深与透光提升、经纬微法线、双轴各向异性丝光、Charlie Sheen 丝绒、薄膜虹彩 | `Veil` / `Mochi Cape` 切换、Grab 抓扯、Wind 拂风、`Wet Spray` 喷水打湿与贴肤吸附、Tear 实时撕裂、可拖拽 `Push Glass Orb` |
-| **Fluid（三模式流体）** | **Bubble / Cluster**：`256²` 球面 Navier-Stokes + 14 颗 Plateau 集群<br>**Basin**：`256²` 2.5D 浅水波纹方程<br>**Rain Drops**：Zero-GC CPU 表面张力水珠与体积守恒合并 | **Bubble**：物理肥皂膜薄膜干涉（$n=1.333$）+ Plateau 接触平膜<br>**Basin**：Evan Wallace 面积比 GPU 色散焦散 + Beer-Lambert 吸光<br>**Drops**：凝雾擦痕 + 半球倒置透镜折射与底部月牙焦散 | 泡泡搅涡 / 拖拽合并 / 双击戳破；水池划水 / 雨滴 / 浮力 Mochi；窗玻璃画水珠 / 擦雾 / 倾斜导流 |
-| **Jelly（Q 弹果冻 Mochi）** | Zero-GC 嵌入式 `5×5×5` 3D 体积笼 XPBD + 极分解形状匹配（Oriented Shape Matching）+ 地面弹跳粘滞 | 三线性蒙皮同步驱动 2,451 顶点与五官、Beer-Lambert 凝胶厚度吸光、逆光次表面透光、2 层视差悬浮微气泡与焦糖布丁顶盖（Caramel Glaze） | 拖拽拉扯耳朵/脸颊、点击拍打回弹、`Drop & Bounce` 高空摔落、陀螺仪倾斜摇晃 |
-| **Grass（草甸绘制）** | `256×256` 实时笔刷 RGBA `DataTexture`（生长高度 + 梳理方向） | 100,000 根 14 段 V 型折痕实例化草叶 + 近似弧长守恒弯曲 + 程序化 512×512 无缝 Sobel 土壤法线 | 左键直接绘制生长、修剪（Mow）与梳理（Comb），Shift+拖拽旋转相机 |
+<p align="center">
+  <em>Click any preview above to launch that scene live at <a href="https://gossamer-3d.vercel.app/">gossamer-3d.vercel.app</a>.</em>
+</p>
 
 ---
 
-## 快速启动
+## Highlights
+
+- **100% Procedural, Zero Asset Downloads** — Every creature mesh, follicle mask, fabric weave micro-normal, Sobel loam soil map, sky dome, and dusk desk scene is synthesized mathematically at runtime with zero `.glb`, `.hdr`, or image downloads.
+- **Hybrid GPGPU + Zero-GC Physics** — Combines WebGL2 floating-point Ping-Pong FBO solvers (`128²` spherical Verlet fur, `96²` Float32 XPBD cloth & capillary wetness, `256²` spherical Navier-Stokes & shallow-water PDE) with allocation-free CPU solvers (`5×5×5` volumetric cage softbody with polar-decomposition shape matching, surface-tension raindrops).
+- **Physically Inspired Optical Shading** — Marschner / Kajiya-Kay dual-lobe hair BSDF (`R / TRT / TT`), anisotropic warp/weft silk & Charlie Sheen velvet, wet-fiber total internal reflection darkening, $n = 1.333$ soap-film thin-film interference, Evan Wallace area-ratio dispersive GPU caustics, and Beer-Lambert subsurface gelatin absorption.
+- **Unified Single-Renderer Studio** — All five modules share one `THREE.WebGLRenderer`, a synchronized 3-point lighting & 3D tilt-gravity uniform bus, dynamic `import()` lazy loading, an adaptive `GPU: High` / `Lite Mode` toggle, Works Gallery (`G`), Zen Mode (`Z`), and instant zero-reload EN / 中文 switching.
+
+---
+
+## Simulation Suites
+
+| Module | Physics Solver | Rendering & Physical Optics | Direct Interactions & Presets | Live |
+| :--- | :--- | :--- | :--- | :---: |
+| **Fur**<br>`Mochi-Puff Fur` | `128×128` spherical Verlet Ping-Pong GPGPU + creature inertial coupling | 64 instanced volumetric shells + 60,000 20-segment cylindrical billboard strands, Marschner `R / TRT / TT`, Beer-Lambert volumetric self-shadowing | Pet & comb with comb-memory sheen, click to trigger boop shockwaves, AR tap-to-place<br>*Presets:* `Sakura Mochi`, `Golden Fluff`, `Midnight Velvet`, `Matcha Puff` | [Launch](https://gossamer-3d.vercel.app/?sim=fur&env=studio) |
+| **Cloth**<br>`Wet Organza & Cape` | `96×96` Float32 XPBD/Verlet (8 substeps structural, shear & bend + analytical Mochi SDF collision) + `96×96` capillary wetness diffusion | Tear-safe per-cell topology (zero stringing), wet-fiber TIR darkening & translucency boost, warp/weft micro-normals, dual-axis silk sheen, Charlie Sheen velvet, iridescence | Switch `Veil Curtain` / `Mochi Cape`, `Grab`, `Wind`, `Wet Spray` (wet cling), `Tear` live seams, draggable `Push Glass Orb`<br>*Presets:* `Gossamer Organza`, `Liquid Silk`, `Midnight Velvet`, `Cashmere Knit` | [Launch](https://gossamer-3d.vercel.app/?sim=cloth&env=studio) |
+| **Fluid**<br>`Bubbles, Basin & Rain Drops` | **Bubble:** `256²` spherical Navier-Stokes (`128²` Jacobi pressure) + 14-bubble Plateau cluster<br>**Basin:** `256²` 2.5D shallow-water wave PDE<br>**Drops:** Zero-GC surface-tension droplets (220 dynamic + 560 trails) with volume-conserving merge | **Bubble:** Thin-film soap interference ($n = 1.333$) + Plateau contact flats<br>**Basin:** Evan Wallace area-ratio dispersive GPU caustics + Beer-Lambert depth absorption<br>**Drops:** Wipeable condensation fog + hemispherical inverted lens refraction & crescent caustics | Swirl iridescence, drag bubbles to merge, double-click to pop; carve ripples & splash buoyant Mochi; draw droplets, wipe fog & steer slides with tilt gravity<br>*Presets:* `Opal Soap`, `Bubble Cluster`, `Crystal Lagoon`, `Rainy Window` | [Launch](https://gossamer-3d.vercel.app/?sim=fluid&env=studio) |
+| **Jelly**<br>`Jelly Mochi & Purin` | Zero-GC embedded `5×5×5` 3D volumetric cage XPBD + 5-step quaternion polar-decomposition Oriented Shape Matching + sticky plate bounce | Trilinear skinning driving 2,451 body vertices & facial features, Beer-Lambert gelatin thickness absorption, backlit SSS, 2-layer parallax micro-bubbles, dripping caramel crown glaze | Pull & stretch ears or cheeks, click to slap & wobble, `Drop & Bounce`, toggle `Dessert Plate`, steer wobble with tilt gravity<br>*Presets:* `Caramel Purin`, `White Peach`, `Matcha Pudding`, `Starlight Slime` | [Launch](https://gossamer-3d.vercel.app/?sim=jelly&env=highrise) |
+| **Grass**<br>`GPU Meadow Brush` | `256×256` live brush RGBA `DataTexture` (growth height, comb direction & tint) | 100,000 instanced 14-segment V-folded grass blades (45k in Lite), arc-length-preserving wind bend, procedural `512×512` seamless Sobel loam soil | Direct left-drag to `Grow`, `Mow / Cut`, and `Comb` blades; `Shift + Drag` to orbit; one-click `Clear Dirt` / `Fill Meadow`<br>*Presets:* `Spring Meadow`, `Golden Steppe`, `Cyber Grove`, `Sakura Lawn` | [Launch](https://gossamer-3d.vercel.app/?sim=grass&env=meadow) |
+
+---
+
+## Environments & AR Pipeline
+
+Every simulation adapts its framing, lighting response, and real-time shadow proxy across four procedural environments sharing a unified lighting bus:
+
+| Environment | Query Param | Highlights | Live |
+| :--- | :--- | :--- | :---: |
+| **Studio** | `?env=studio` | Dark cyclorama stage with high-contrast 3-point studio lighting to emphasize specular lobes, thin-film iridescence, and caustics. | [Try Studio](https://gossamer-3d.vercel.app/?sim=fur&env=studio) |
+| **Cloud Sky** | `?env=meadow` | 360° procedural sunlit sky dome with drifting volumetric-style clouds and cool sky hemisphere scatter. | [Try Cloud Sky](https://gossamer-3d.vercel.app/?sim=grass&env=meadow) |
+| **Cozy Desk** | `?env=highrise` | Miniature dusk walnut desk scene (`0.25×` tabletop framing) with analytical smooth-union soft shadows and zero-WebGL-cost CSS tilt-shift bokeh. | [Try Cozy Desk](https://gossamer-3d.vercel.app/?sim=jelly&env=highrise) |
+| **AR View** | `?env=ar` | Live webcam feed with lightweight client-side `160×90` CV light temperature/direction estimation (10 Hz), horizon & feature-point plane detection, mirror/flip controls, and tap-to-place anchors. | [Try AR View](https://gossamer-3d.vercel.app/?sim=fur&env=ar) |
+
+> [!TIP]
+> **AR View** requires HTTPS (or `localhost`) for browser camera access. If camera permissions are declined or unavailable, Gossamer seamlessly falls back to a simulated AR room feed so lighting estimation and placement remain testable.
+
+---
+
+## Controls, Shortcuts & URL Deep-Linking
+
+### Keyboard & Sensor Controls
+
+| Input | Action |
+| :--- | :--- |
+| `G` | Open or close the **Works Gallery** card showcase |
+| `Z` | Toggle **Zen Mode** (hides all HUD chrome for distraction-free viewing) |
+| `Esc` | Close the Works Gallery or exit Zen Mode |
+| `↑` `↓` `←` `→` *(with `Tilt: ON`)* | Steer 3D gravity on desktop (mobile devices bind directly to `DeviceOrientationEvent` gyroscope, including iOS permission flow) |
+| `Shift + Drag` *(Grass)* | Orbit camera while left-drag remains dedicated to terrain painting |
+
+### URL Query Parameters
+
+Share or embed any specific combination of simulation, environment, physics tier, and UI language:
+
+| Parameter | Values | Default |
+| :--- | :--- | :--- |
+| `sim` | `fur` \| `cloth` \| `fluid` \| `jelly` \| `grass` | `fur` |
+| `env` | `studio` \| `meadow` \| `highrise` \| `ar` | `studio` |
+| `physics` | `high` \| `lite` *(also supports legacy `gpuFur=0` / `mode=webgl`)* | `high` |
+| `lang` | `en` \| `zh` *(persisted in `localStorage`, auto-detects browser locale)* | Auto |
+
+**Example deep links:**
+
+- Caramel Purin on the dusk desk: `https://gossamer-3d.vercel.app/?sim=jelly&env=highrise`
+- Wet Organza cloth in Lite mode: `https://gossamer-3d.vercel.app/?sim=cloth&env=studio&physics=lite`
+- GPU Meadow Brush in Chinese UI: `https://gossamer-3d.vercel.app/?sim=grass&env=meadow&lang=zh`
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **Node.js** `20+`
+- Any modern **WebGL2**-capable browser (Chrome, Edge, Safari, or Firefox)
+
+### Run Locally
 
 ```bash
-# 1. 安装依赖
+git clone https://github.com/RobinSongx/Gossamer.git
+cd Gossamer
 npm install
-
-# 2. 启动本地开发服务器（默认 http://localhost:3000）
 npm run dev
-
-# 3. 静态类型检查与生产构建（已启用动态 import() 代码分割）
-npm run lint
-npm run build
-
-# 4. 启动零依赖原生 ESM 静态服务（默认服务 dist/）
-npm start
 ```
 
+Open `http://localhost:3000` in your browser.
+
+### Build & Self-Host
+
+```bash
+npm run lint    # Static type check (tsc --noEmit)
+npm run build   # Code-split production bundle -> dist/
+npm start       # Zero-dependency Node ESM server (PORT=3000, serves dist/)
+```
+
+> [!NOTE]
+> `npm run build` outputs a pure static bundle in `dist/` with per-module dynamic `import()` splitting—ready for zero-config deployment on Vercel, Netlify, or Cloudflare Pages. For containerized or Node hosting, `server.js` provides a zero-dependency ESM static server with SPA routing fallback, traversal guards, and `/healthz` health checks.
+
 ---
 
-## 快捷键与 URL 参数速查
+## Architecture Overview
 
-- **快捷键**：`G` 打开/关闭 Works Gallery 卡片墙 · `Z` 切换 Zen 纯净模式 · `Esc` 退出弹窗或 Zen 模式 · 开启 `Tilt` 后桌面端可用方向键 `←↑↓→` 倾斜重力（移动端直连陀螺仪）
-- **模拟模块**：`?sim=fur` | `?sim=cloth` | `?sim=fluid` | `?sim=jelly` | `?sim=grass`
-- **场景环境**：`?env=studio` | `?env=meadow` | `?env=highrise` | `?env=ar`
-- **物理档位**：`?physics=high` | `?physics=lite`（兼容旧参数 `?gpuFur=0`）
+Gossamer runs as a **single-renderer SPA**: one shared WebGL2 `THREE.WebGLRenderer` and `THREE.Scene` coordinate five lazily mounted simulation modules. Inactive modules are unmounted from the render graph and skip all GPGPU passes, keeping VRAM low and module switching instantaneous.
 
-示例：`http://localhost:3000/?sim=jelly&env=highrise`
+```mermaid
+flowchart TD
+  Main["src/main.js (SPA Orchestrator & Zero-GC Loop)"]
+  Bus["src/core/lightingBus.js (Lighting, Wind & Gravity Bus)"]
+  Gravity["src/core/gravitySensor.js (Gyroscope & Key Tilt)"]
+  Env["src/core/environments.js (Studio / Cloud Sky / Cozy Desk / AR CV)"]
+  UI["src/core/uiShell.js (Schema-Driven Glass UI & i18n)"]
+  Solver["src/core/gpgpuSolver.js (WebGL2 Ping-Pong / WebGPU-Ready Contract)"]
 
----
+  Main --> Bus & Gravity & Env & UI
+  Main --> Fur["src/sims/fur (64 Shells + 60k Strands + 128² Verlet)"]
+  Main --> Cloth["src/sims/cloth (96² Float32 XPBD + Wetness + Tear)"]
+  Main --> Fluid["src/sims/fluid (Bubble NS + Water Caustics + Rain Drops)"]
+  Main --> Jelly["src/sims/jelly (5³ Cage PBD + Polar Shape Matching)"]
+  Main --> Grass["src/sims/grass (100k V-Folded Blades + Live Brush)"]
 
-## 架构文档
+  Gravity --> Bus
+  Bus --> Env & Fur & Cloth & Fluid & Jelly & Grass
+  Fur & Cloth & Fluid -.-> Solver
+```
 
-详细的混合双核架构、渲染公式、GPGPU Ping-Pong 纹理布局与 WebGPU/TSL 演进路径请参阅：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)。
+### Project Layout
+
+```text
+Gossamer/
+├── index.html                  # Primary SPA entry point
+├── grass.html                  # Legacy shortcut redirecting to ?sim=grass
+├── server.js                   # Zero-dependency Node ESM production server (/healthz)
+├── style.css                   # Glassmorphic UI, Zen mode, Works Gallery & mobile sheet styles
+├── docs/
+│   ├── ARCHITECTURE.md         # Deep dive: GLSL optics, FBO budgets & WebGPU/TSL roadmap
+│   └── screenshots/            # Live captured visuals for all five modules
+└── src/
+    ├── main.js                 # Lazy module registry, pointer raycast router & render loop
+    ├── core/
+    │   ├── environments.js     # 4 procedural environments + 160x90 AR CV lighting/plane tracker
+    │   ├── gpgpuSolver.js      # Float/HalfFloat RTT probing, Ping-Pong FBOs & solver contract
+    │   ├── gravitySensor.js    # Cross-platform 3D gravity vector (DeviceOrientation + Arrow keys)
+    │   ├── i18n.js             # Zero-reload EN / 中文 dictionary & locale persistence
+    │   ├── lightingBus.js      # Shared lighting, time, wind & gravity uniforms
+    │   ├── mathUtils.js        # Deterministic PRNG, sanitization & shared Mochi SDF GLSL
+    │   └── uiShell.js          # Schema-driven controls, Works Gallery, Zen mode & Bottom Sheet
+    └── sims/
+        ├── fur/                # Mochi-Puff geometry, 64 shells, 60k strands & spherical Verlet
+        ├── cloth/              # Float32 XPBD, capillary wetness, tear-safe mesh & micro-fiber BRDF
+        ├── fluid/              # Bubble NS, 14-bubble Plateau cluster, water caustics & rain drops
+        ├── jelly/              # 5x5x5 volumetric cage softbody, trilinear skinning & gelatin shaders
+        └── grass/              # 100k instanced grass blades, live paint DataTexture & Sobel soil
+```
+
+### Performance & Hardware Adaptation
+
+- **Graceful Precision Fallback**: `probeFloatRTTSupport()` automatically negotiates `FloatType` (`EXT_color_buffer_float`) → `HalfFloatType` → `CPU Lite` so every simulation stays playable across desktop GPUs and mobile browsers.
+- **GPU High / Lite Mode**: One-click toggle in the bottom-left dock scales solver iteration counts and blade/strand density for battery-friendly playback across desktop and mobile devices.
+- **WebGPU / TSL Ready**: Solvers expose a clean `descriptor` / `step()` / `getStateTextures()` / `dispose()` contract designed for future Three.js `WebGPURenderer` compute shader upgrades while retaining WebGL2 fallback.
+
+> [!NOTE]
+> For detailed mathematical formulations (Marschner BSDF, XPBD tear masks, thin-film optical path difference, Evan Wallace area-ratio caustics, and per-module FBO memory budgets), read **[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)**.
